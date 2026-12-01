@@ -87,6 +87,9 @@ class InstitutionProfile:
     # Single sign-on hosts SIGAA bounces an expired session to. A redirect there
     # is never followed; it means the session is gone (stage ``auth``).
     sso_hosts: frozenset[str] = frozenset()
+    # Hosts SIGAA redirects file downloads to (a separate file server). They
+    # pass the same HTTPS/port/credential checks as the main host.
+    file_hosts: frozenset[str] = frozenset()
     # Charset the institution decodes form posts in. Only free text needs it:
     # ids, labels copied from a page and ViewState are ASCII in any charset.
     form_charset: str = "utf-8"
@@ -103,7 +106,7 @@ class InstitutionProfile:
             raise SsoRedirectError(target.hostname)
         if target.scheme != "https":
             reason = "is not HTTPS"
-        elif target.hostname != origin.hostname:
+        elif target.hostname != origin.hostname and target.hostname not in self.file_hosts:
             reason = f"is outside {origin.hostname}"
         elif target.port not in (None, 443):
             reason = "uses a non-default port"

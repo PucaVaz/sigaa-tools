@@ -80,6 +80,21 @@ def test_url_allowlist(url):
         get().profile.validate_url(url)
 
 
+@pytest.mark.parametrize("url", [
+    "http://sig-arq.ufpb.br/",
+    "https://sig-arq.ufpb.br.evil.example/",
+    "https://user@sig-arq.ufpb.br/",
+    "https://sig-arq.ufpb.br:8443/",
+])
+def test_file_host_passes_the_same_checks(url):
+    with pytest.raises(UnsafeUrlError):
+        get().profile.validate_url(url)
+
+
+def test_material_download_may_redirect_to_the_file_host():
+    get().profile.validate_url("https://sig-arq.ufpb.br/arquivos/1/material.pdf")
+
+
 def test_redirect_is_rejected_before_request_or_credential_send():
     sent = []
 
