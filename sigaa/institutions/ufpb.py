@@ -58,10 +58,14 @@ MATRICULA_TURMAS_CURRICULO_URL = f"{BASE}/graduacao/matricula/turmas_curriculo.j
 # encode them for that label: Windows-1252 (an en dash arrives as 0x96).
 FORM_CHARSET = "cp1252"
 
+# Uploaded materials are served from a separate file server.
+FILE_HOSTS = frozenset({"sig-arq.ufpb.br"})
+
 PROFILE = InstitutionProfile(
     key="ufpb",
     label="UFPB",
     host=HOST,
+    file_hosts=FILE_HOSTS,
     logon_url=LOGON_URL,
     portal_entry_url=PORTAL_ENTRY_URL,
     portal_action_url=PORTAL_ACTION_URL,
