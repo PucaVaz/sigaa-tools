@@ -7,7 +7,7 @@ Reference: PucaVaz/sigaa-tools at 56cfa261502cb13b8125259b0aa30e4ce47b2c1e
 
 ## Requested outcome
 
-A stacked set of reviewable pull requests against PucaVaz/sigaa-tools that moves local CLI and local MCP runtime behavior into TypeScript, without delegating academic operations to Python. Preserve the existing Python release/install path while migration is reviewed. Hosted deployment, website, Pi, and WhatsApp are later stages, but the application boundaries must permit those adapters.
+A stacked set of local review branches based on PucaVaz/sigaa-tools that moves local CLI and local MCP runtime behavior into TypeScript, without delegating academic operations to Python. Preserve the existing Python release/install path while migration is reviewed. Hosted deployment, website, Pi, and WhatsApp are later stages, but the application boundaries must permit those adapters. TypeScript allows future adapters to reuse academic services without maintaining a second runtime.
 
 The user asked for TDD and authorized using their configured account to capture reference responses for a mock UFPB server. This does not authorize university write actions, public credentials, publishing a package, merging PRs, or deploying.
 
@@ -97,33 +97,16 @@ Document how to test TypeScript from the checkout and how to opt into it after r
 
 Hardware-specific Metal/CUDA acceleration needs an explicit compatibility classification: the TypeScript implementation must support the ordinary CPU login path. Do not claim accelerated backends are ported unless they are implemented and verified. Record any unsupported compatibility item rather than silently ignoring a flag.
 
-## PR stack
+## Local branch stack
 
-Each PR bases on the previous branch. Include its dependency, scope, reference commit, tests, evidence gaps, and what a reviewer should inspect. Keep PRs unmerged and do not publish releases.
+1. documentation — specification, plan, acceptance matrix and provenance.
+2. foundation — workspace, contracts and hermetic test infrastructure.
+3. adapters — university and persistence interfaces and implementations.
+4. surfaces — shared services, CLI, local MCP, process-level tests.
+5. verification — packaging, regression tests and review packet.
 
-1. migration/01-contracts-fixtures
-   Workspace/tooling, inventory, behavior matrix, normalized domain contracts, sanitized fixture provenance, and hermetic test setup. Ensure clean installs/builds and assert no ambient keyring or university access in ordinary tests.
-
-2. migration/02-transport-auth
-   TypeScript HTTP/session handling and supported authentication behavior against the mock UFPB HTTP server. Cover cookie ownership, redirects, bad login, expiry, allowed hosts, navigation state, and CPU challenge vectors.
-
-3. migration/03-parsers-client
-   Port institution navigation, parsers and academic client operations using existing sanitized fixtures. Include SIPAC and document parsing/fetch behavior. Distinguish recognized empty pages from changed markup; do not invent unsupported institution coverage.
-
-4. migration/04-storage-services
-   SQLite schema compatibility, repositories, synchronization, unread feed, deterministic watch, schedule/calendar operations, and explicit dependency/context composition. Test real temporary databases, duplicate syncs, partial failure, state boundaries, and separate account contexts.
-
-5. migration/05-cli
-   Port command parsing, output/JSON formatting, configuration, login/init composition, downloads and live command wiring. Cover installed/built executable subprocess behavior, flags, stdout/stderr, failure exits, and current local compatibility.
-
-6. migration/06-local-mcp
-   Port all tool names and arguments over real local MCP transport using the shared core. Test schemas, result contracts, forbidden/withheld tools, safe downloads and opaque document resources. Keep SDK behavior separate from application authorization.
-
-7. migration/07-cutover-evidence
-   Integrated regression checks, compatibility matrix, test/coverage and dependency reports, packaging smoke checks, Python release preservation, installation/rollback instructions, and final review packet.
-
-Split an oversized layer further if that makes the stack easier to review. Never label a partially ported surface as full migration. A completed stack means the approved compatibility matrix is covered; unresolved gaps are surfaced explicitly.
-
+See the execution plan for acceptance by layer. Remote PR creation is separately authorized.
+ 
 ## TDD execution policy
 
 For each behavior:
@@ -156,7 +139,7 @@ A passing simulator suite proves behavior against fixtures, not live university 
 
 ## Final review packet
 
-- Ordered draft PR links, each with its base.
+- Ordered local branch names and proposed PR descriptions, each with its base.
 - Coverage/compatibility matrix for commands, MCP tools, institutions and error paths.
 - TDD RED/GREEN ledger and exact verification commands.
 - What was implemented, what remains, and any excluded accelerated backends.
