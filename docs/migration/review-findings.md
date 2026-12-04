@@ -18,3 +18,5 @@ Stage 7 design/structure findings: runtime and dependencies, SQLite rollback/con
 Stage 7 style review completed. Calibrated simulator evidence, fixed authorization wording and duplicate stack. Privacy audit is still required for any additional fixture. Historical baseline is distinguished from the re-run below.
 
 Baseline re-run: direct Python interpreter from reference virtualenv, from the isolated migration checkout; env -i, temporary HOME and SIGAA_DB, null keyring, loopback dead proxy for external HTTP, NO_PROXY localhost and 127.0.0.1. 858 passed, 28 skipped in 10.83s. Exact uv command could not run because its existing cache was not writable; direct pytest was used instead.
+
+Stage 8 completed: conditional pass for bounded offline read-only slice, full parity still not established. Stage 9 implementation readiness and codebase reviewers initially found blockers (exact tasks, SQL read-only semantics and tests absent). Added code-level first slice plan; readiness re-audit found only MCP wire/error, mode/config/bin clarification outstanding, now specified. Full migration remains not implementation-ready. No assertion of unqualified independent approval.
