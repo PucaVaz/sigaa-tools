@@ -26,6 +26,7 @@ Baseline with PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring:
 
 The target is a TypeScript workspace. Create packages only as their first feature is implemented.
 
+```text
 apps/
   cli/src/                 command parsing, terminal rendering, exit codes, local composition
   mcp-local/src/           stdio entry point and local dependency composition
@@ -53,6 +54,8 @@ tests/
   integration/            real CLI/stdin/stdout and MCP subprocess exercises
 
 docs/migration/           scope matrix, run evidence, compatibility and release notes
+
+```
 
 Future adapters (not built in Stage 2):
 apps/web, apps/worker and apps/student-assistant. Hosted storage and credential implementations replace local adapters rather than changing the core.
@@ -99,13 +102,13 @@ Hardware-specific Metal/CUDA acceleration needs an explicit compatibility classi
 
 ## Local branch stack
 
-1. documentation — specification, plan, acceptance matrix and provenance.
-2. foundation — workspace, contracts and hermetic test infrastructure.
-3. adapters — university and persistence interfaces and implementations.
-4. surfaces — shared services, CLI, local MCP, process-level tests.
-5. verification — packaging, regression tests and review packet.
+1. migration/01-documentation — specification, plan, acceptance matrix and provenance.
+2. migration/02-foundation — workspace, contracts and hermetic test infrastructure.
+3. migration/03-adapters — university and persistence interfaces and implementations.
+4. migration/04-surfaces — shared services, CLI, local MCP, process-level tests.
+5. migration/05-verification — packaging, regression tests and review packet.
 
-See the execution plan for acceptance by layer. Remote PR creation requires separate authorization.
+See [execution plan](../plans/stage-2-tdd.md) for acceptance by layer. Remote PR creation requires separate authorization.
  
 ## TDD execution policy
 
@@ -135,7 +138,7 @@ Capture privately in ignored work/captures with restricted permissions. Navigati
 
 Only selected sanitized fixtures enter source control. Privacy checks must fail closed. If login needs interactive verification or a session/account choice that cannot be resolved safely, record that evidence gap rather than guessing.
 
-A passing simulator suite proves behavior against fixtures, not live university compatibility. Report live checks separately.
+A passing simulator suite verifies only the exercised fixture cases, not live university compatibility. Report live checks separately.
 
 ## Final review packet
 
@@ -156,16 +159,6 @@ The handoff authorizes local implementation and commits, not release or remote o
 ## Decision record
 
 Use additive TypeScript packages and alternate local executable names during review; do not replace the Python executables. Prefer a single shared core to duplicated CLI/MCP behavior; a Python bridge is rejected because it defeats runtime independence. Preserve SQLite schema and use disposable copies for compatibility tests. Unverified behaviors remain explicitly unavailable, never successful empty responses. No live account actions are necessary for the initial offline tranche.
-
-## Review groups (supersedes the earlier seven-way grouping)
-
-1. migration/01-documentation
-2. migration/02-foundation
-3. migration/03-adapters
-4. migration/04-surfaces
-5. migration/05-verification
-
-Each bases on the preceding local branch; no remote changes.
 
 ## Alternatives considered and risk controls
 

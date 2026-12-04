@@ -14,3 +14,7 @@ Later stages pending.
 Stage 6 comprehension completed: identified stale local/remote wording (fixed after reviewer snapshot), insufficient fixture sanitization criteria, hosted-mode ambiguity and undefined terms. Added explicit offline tranche, mode rejection and glossary.
 
 Stage 7 design/structure findings: runtime and dependencies, SQLite rollback/concurrency, privacy boundaries, session/download invariants, completion classification and alternatives need specificity. Added risk controls, Node/npm/SQLite baseline, explicit read-only starting slice and deferred credential choice. Structural formatting/link findings remain minor. No live capture or challenge implementation in this tranche.
+
+Stage 7 style review completed. Calibrated simulator evidence, fixed authorization wording and duplicate stack. Privacy audit is still required for any additional fixture. Historical baseline is distinguished from the re-run below.
+
+Baseline re-run: direct Python interpreter from reference virtualenv, from the isolated migration checkout; env -i, temporary HOME and SIGAA_DB, null keyring, loopback dead proxy for external HTTP, NO_PROXY localhost and 127.0.0.1. 858 passed, 28 skipped in 10.83s. Exact uv command could not run because its existing cache was not writable; direct pytest was used instead.
