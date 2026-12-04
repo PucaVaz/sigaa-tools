@@ -105,7 +105,7 @@ Hardware-specific Metal/CUDA acceleration needs an explicit compatibility classi
 4. surfaces — shared services, CLI, local MCP, process-level tests.
 5. verification — packaging, regression tests and review packet.
 
-See the execution plan for acceptance by layer. Remote PR creation is separately authorized.
+See the execution plan for acceptance by layer. Remote PR creation requires separate authorization.
  
 ## TDD execution policy
 
@@ -166,3 +166,13 @@ Use additive TypeScript packages and alternate local executable names during rev
 5. migration/05-verification
 
 Each bases on the preceding local branch; no remote changes.
+
+## Alternatives considered and risk controls
+
+Additive executables cost temporary duplication of packaging but preserve rollback; replacing Python immediately risks breaking existing installations. Use Node 24+ with built-in SQLite (no native npm addon) and npm lockfile; this limits supported runtime versions but avoids native build dependencies. SDK stdio is preferable to hand-implementing protocol framing. OS credential adapter selection remains a later gate, not a claim of parity.
+
+Initial offline slice is read-only, opens an explicit existing database path and does not create or migrate it. Never share a writable store concurrently with Python until transaction and migration compatibility is tested. New schema changes require a disposable copy, backup/restore tests, and explicit consent before any user migration. The user-installed tools remain the rollback path.
+
+No live captures in this tranche. Future fixtures require minimized synthetic personal fields and manual review before staging. Treat all unverified institution responses as gaps. Session state belongs to one connection; serialize mutable navigation, do not retry writes, reject unsafe redirects, keep credentials out of logs and subprocess arguments, and enforce download containment. No challenge circumvention or live write automation will be developed here; those capabilities remain gaps. Hosted mode is not implemented; any accidental hosted-mode invocation must fail closed rather than expose local tools. Hosted deadline response envelope means the proposed versioned data/meta wrapper; local contracts retain plain result lists. Pi is a future student-assistant agent harness; SIPAC is the administrative process query system.
+
+Completion requires every matrix entry classified verified, excluded, or blocked, with test evidence and reasons. An incomplete slice is not a complete replacement. Remote creation requires separate authorization.

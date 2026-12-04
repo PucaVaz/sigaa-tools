@@ -10,3 +10,7 @@ Stage 5: fresh-context zoom-out and inventive catalyst reviewers completed.
 - Code reuse beyond selected documents was not independently verified.
 
 Later stages pending.
+
+Stage 6 comprehension completed: identified stale local/remote wording (fixed after reviewer snapshot), insufficient fixture sanitization criteria, hosted-mode ambiguity and undefined terms. Added explicit offline tranche, mode rejection and glossary.
+
+Stage 7 design/structure findings: runtime and dependencies, SQLite rollback/concurrency, privacy boundaries, session/download invariants, completion classification and alternatives need specificity. Added risk controls, Node/npm/SQLite baseline, explicit read-only starting slice and deferred credential choice. Structural formatting/link findings remain minor. No live capture or challenge implementation in this tranche.
