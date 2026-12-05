@@ -9,9 +9,9 @@ import { openStore, defaultDbPath } from "../../packages/storage-sqlite/src/stor
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../packages/storage-sqlite/src/python-json.js";
 import type { TurmaGrade, Attendance } from "../../packages/core/src/domain/models.js";
+import { referencePython } from "../support/reference-python.js";
 
 const ID_TURMA = "369279";
-const PYTHON = resolve("../python-reference/.venv/bin/python");
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "sigaa-store-"));
@@ -259,7 +259,8 @@ test("default database path follows SIGAA_DB, XDG_DATA_HOME and institution subd
 });
 
 test("stores written by the Python reference and by TypeScript are interchangeable", (t) => {
-  if (!existsSync(PYTHON)) { t.skip("reference python virtualenv not present"); return; }
+  const PYTHON = referencePython();
+  if (!PYTHON) { t.skip("reference python virtualenv not present"); return; }
   const dir = tempDir();
   try {
     const path = join(dir, "shared.db");
