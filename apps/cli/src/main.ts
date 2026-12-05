@@ -1,66 +1,115 @@
 #!/usr/bin/env node
-import { parseArgs } from "node:util";
-import { SqliteDeadlineReader } from "../../../packages/storage-sqlite/src/deadlines.js";
-import { listDeadlines } from "../../../packages/core/src/features/deadlines.js";
+import { homedir } from "node:os";
+import { Capability, DEFAULT_INSTITUTION, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
+import { UnsupportedFeatureError } from "../../../packages/core/src/domain/errors.js";
+import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
+import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
+import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
+import { help, parseCommandLine, usage, UsageError } from "./args.js";
+import type { CommandSpec, OptionSpec } from "./args.js";
+import * as store from "./store-commands.js";
+import type { StoreCommand } from "./store-commands.js";
 
-import {SqliteCachedReader} from "../../../packages/storage-sqlite/src/cached.js";
-import {listNews,listMaterials} from "../../../packages/core/src/features/cached.js";
+const PROGRAM = "sigaa-ts";
+const EXIT_USAGE = 2;
+const EXIT_FAILURE = 1;
 
-function main(): number {
-  let parsed: ReturnType<typeof parseArgs>;
+const flag = (name: string, dest?: string): OptionSpec => ({ name, dest, takesValue: false });
+const value = (name: string, dest?: string, choices?: readonly string[]): OptionSpec => ({ name, dest, takesValue: true, choices });
+const JSON_FLAG = flag("--json");
+
+const GLOBAL_OPTIONS: OptionSpec[] = [value("--user"), value("--db")];
+
+interface PortedCommand {
+  spec: CommandSpec;
+  capability: Capability | null;
+  run: StoreCommand;
+}
+
+const PORTED: PortedCommand[] = [
+  { spec: { name: "classes", help: "list classes from the store", options: [flag("--schedule"), flag("--professors"), value("--professor"), JSON_FLAG] }, capability: Capability.PORTAL, run: store.classes },
+  { spec: { name: "grades", help: "list grades from the store", options: [value("--semester"), value("--class", "klass"), JSON_FLAG] }, capability: Capability.GRADES, run: store.grades },
+  { spec: { name: "deadlines", help: "list assessment/task deadlines from the store", options: [value("--class", "klass"), JSON_FLAG] }, capability: Capability.PORTAL, run: store.deadlines },
+  { spec: { name: "ics", help: "export classes + deadlines as an .ics calendar", options: [value("--out")] }, capability: Capability.CALENDAR, run: store.ics },
+  { spec: { name: "news", help: "list news from the store", options: [value("--class", "klass"), flag("--unread"), flag("--mark-seen"), JSON_FLAG] }, capability: Capability.NEWS, run: store.news },
+  { spec: { name: "materials", help: "list class materials from the store", options: [value("--class", "klass"), value("--kind", undefined, ["file", "link"]), value("--download"), flag("--download-all"), value("--dir"), JSON_FLAG] }, capability: Capability.MATERIALS, run: store.materials },
+  { spec: { name: "whatsnew", help: "everything unseen: news, materials, deadlines, grades", options: [flag("--mark-seen"), JSON_FLAG] }, capability: null, run: store.whatsnew },
+];
+
+// Reference commands that have no TypeScript port yet: named so they fail
+// explicitly instead of looking like typos or succeeding with nothing.
+const NOT_PORTED = [
+  "login", "init", "sync", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
+  "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "attendance",
+  "plan", "classmates", "watch", "onboard",
+];
+
+function commandSpecs(): CommandSpec[] {
+  return [
+    ...PORTED.map(command => command.spec),
+    ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
+  ];
+}
+
+function localToday() {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+}
+
+function main(argv: string[]): number {
+  const specs = commandSpecs();
+  const out = (text: string) => process.stdout.write(text);
+  const err = (text: string) => process.stderr.write(text);
+  let parsed;
   try {
-    parsed = parseArgs({allowPositionals:true,strict:true,options:{db:{type:"string"},class:{type:"string"},json:{type:"boolean"},unread:{type:"boolean"},kind:{type:"string"} }});
-    if (parsed.positionals.length !== 1 || !["deadlines","news","materials"].includes(parsed.positionals[0])) throw new Error();
-    const command=parsed.positionals[0];
-    if ((parsed.values.unread && command!=="news") || (parsed.values.kind!==undefined && (command!=="materials" || !["file","link"].includes(String(parsed.values.kind))))) throw new Error();
-  } catch {
-    console.error("Usage: sigaa-ts [--db PATH] {deadlines|news|materials} [--class VALUE] [--json]");
-    return 2;
+    parsed = parseCommandLine(argv, GLOBAL_OPTIONS, specs);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    err(`${usage(PROGRAM, GLOBAL_OPTIONS, specs)}\n${PROGRAM}: error: ${error.message}\n`);
+    return EXIT_USAGE;
   }
-  const institution = process.env.SIGAA_INSTITUTION || "ufpb";
-  if (!["ufpb","ufg"].includes(institution)) {
-    console.error("Institution does not support portal queries");
-    return 1;
+  if (parsed.help) {
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+    return 0;
   }
-  const path = parsed.values.db || process.env.SIGAA_DB;
-  if (typeof path !== "string" || !path || path === ":memory:") {
-    console.error("Explicit existing database path required");
-    return 1;
+  if (parsed.command && NOT_PORTED.includes(parsed.command)) {
+    err(`${PROGRAM}: command '${parsed.command}' is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
+    return EXIT_USAGE;
   }
+  const command = PORTED.find(candidate => candidate.spec.name === parsed.command);
+  if (!command) {
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+    return EXIT_FAILURE;
+  }
+
+  // Keyring-selected institutions arrive with the credentials adapter.
+  const institution = process.env.SIGAA_INSTITUTION || DEFAULT_INSTITUTION;
   try {
-    const command=parsed.positionals[0];
-    if(command!=="deadlines"){
-      const reader=new SqliteCachedReader(path);
-      try{
-        const code=typeof parsed.values.class==="string"?parsed.values.class:undefined;
-        if(command==="news"){
-          const rows=listNews(reader,code,Boolean(parsed.values.unread));
-          if(parsed.values.json) console.log(JSON.stringify(rows,null,2));
-          else if(!rows.length) console.log("no news in store — run `sigaa sync` first");
-          else for(const row of rows) console.log(`  [${row.date}] ${row.title}`);
-        } else {
-          const rows=listMaterials(reader,code,typeof parsed.values.kind==="string"?parsed.values.kind:undefined);
-          if(parsed.values.json) console.log(JSON.stringify(rows,null,2));
-          else if(!rows.length) console.log("no materials in store — run `sigaa sync` first");
-          else for(const row of rows){console.log(`  [${row.kind==="file"?"file":"link"}] ${row.id.padStart(10)}  ${row.title}`);if(row.url) console.log(`             ${row.url}`);}
-        }
-        return 0;
-      }finally{reader.close();}
-    }
-    const reader=new SqliteDeadlineReader(path);
+    institutionCapabilities(institution);
+  } catch (error) {
+    err(`${PROGRAM}: ${(error as Error).message}\n`);
+    return EXIT_FAILURE;
+  }
+  const dbOverride = parsed.global.db as string | undefined;
+  const dbPath = defaultDbPath(dbOverride ? { SIGAA_DB: dbOverride } : process.env, homedir(), institution);
+
+  try {
+    if (command.capability) requireCapability(institution, command.capability);
+    const repo = new SqliteRepository(openStore(dbPath));
     try {
-      const code=parsed.values.class;
-      const rows=listDeadlines(reader,typeof code==="string"?code:undefined);
-      if (parsed.values.json) console.log(JSON.stringify(rows,null,2));
-      else {
-        if (!rows.length) console.log("no deadlines in store — run `sigaa sync` first");
-        for (const row of rows) console.log(`  [${row.date}] (${row.kind}) ${row.title}  ${row.detail||""}`);
-      }
-      return 0;
-    } finally {reader.close();}
-  } catch {
-    console.error("Unable to read cached data");
-    return 1;
+      return command.run({ repo, values: parsed.values, institution, today: localToday(), out, err });
+    } finally {
+      repo.close();
+    }
+  } catch (error) {
+    if (error instanceof UnsupportedFeatureError) {
+      if (parsed.values.json) out(`${pythonJsonDumps({ error: error.message, status: "unsupported" })}\n`);
+      else err(`${error.message}\n`);
+      return EXIT_FAILURE;
+    }
+    err(`${PROGRAM}: unable to use the local store: ${(error as Error).message}\n`);
+    return EXIT_FAILURE;
   }
 }
-process.exitCode=main();
+
+process.exitCode = main(process.argv.slice(2));

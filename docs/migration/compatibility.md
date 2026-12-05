@@ -7,8 +7,8 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | CLI | `login` | Partial: ALTCHA v2 challenge solving (CPU/Metal/CUDA) and UFPB password-login flow ported and verified against mock HTTP; OS keyring and CLI subcommand pending |
 | CLI | `init` | Pending |
 | CLI | `sync` | Pending |
-| CLI | `classes` | Pending |
-| CLI | `grades` | Pending |
+| CLI | `classes` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
+| CLI | `grades` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--class` breakdown) |
 | CLI | `curriculum` | Pending |
 | CLI | `cra` | Pending |
 | CLI | `extensao` | Pending |
@@ -16,27 +16,27 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | CLI | `sipac` | Pending |
 | CLI | `process` | Pending |
 | CLI | `search` | Pending |
-| CLI | `deadlines` | Partial: built/installed JSON and class filter verified; explicit DB only; text and remaining flag edge cases not exhaustively tested |
-| CLI | `ics` | Pending |
+| CLI | `deadlines` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
+| CLI | `ics` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores; `--out` file write tested |
 | CLI | `matricula` | Pending |
 | CLI | `historico` | Pending |
 | CLI | `declaracao-vinculo` | Pending |
 | CLI | `atestado-matricula` | Pending |
-| CLI | `news` | Pending |
-| CLI | `materials` | Pending |
+| CLI | `news` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--mark-seen`) |
+| CLI | `materials` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores; `--download`/`--download-all` fail explicitly (exit 1) until downloads are ported |
 | CLI | `attendance` | Pending |
 | CLI | `plan` | Pending |
 | CLI | `classmates` | Pending |
-| CLI | `whatsnew` | Pending |
+| CLI | `whatsnew` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--mark-seen`, stale-sync warning) |
 | CLI | `watch` | Pending |
-| MCP | `sigaa_list_classes` | Pending |
-| MCP | `sigaa_list_professors` | Pending |
-| MCP | `sigaa_list_news` | Pending |
-| MCP | `sigaa_get_news_body` | Pending |
-| MCP | `sigaa_list_materials` | Pending |
+| MCP | `sigaa_list_classes` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
+| MCP | `sigaa_list_professors` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
+| MCP | `sigaa_list_news` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
+| MCP | `sigaa_get_news_body` | Partial: cached body and not-found verified vs Python; live fetch of an uncached body returns an explicit not-available message until the HTTP client is ported |
+| MCP | `sigaa_list_materials` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_download_material` | Pending |
-| MCP | `sigaa_get_schedule` | Pending |
-| MCP | `sigaa_list_grades` | Pending |
+| MCP | `sigaa_get_schedule` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
+| MCP | `sigaa_list_grades` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_get_cra` | Pending |
 | MCP | `sigaa_get_curriculum` | Pending |
 | MCP | `sigaa_list_extension_participations` | Pending |
@@ -44,15 +44,15 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | MCP | `sigaa_apply_extension_selection` | Excluded from current read-only slice; no university writes |
 | MCP | `sipac_get_public_process` | Pending |
 | MCP | `sipac_search_public_processes` | Pending |
-| MCP | `sigaa_get_turma_grades` | Pending |
+| MCP | `sigaa_get_turma_grades` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_get_attendance` | Pending |
 | MCP | `sigaa_get_course_plan` | Pending |
 | MCP | `sigaa_find_classmate` | Pending |
-| MCP | `sigaa_list_deadlines` | Partial: real stdio, nullable filter and Python result shape verified; other edge cases pending |
+| MCP | `sigaa_list_deadlines` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_get_tarefa_body` | Pending |
 | MCP | `sigaa_download_tarefa_anexo` | Pending |
-| MCP | `sigaa_export_ics` | Pending |
-| MCP | `sigaa_whats_new` | Pending |
+| MCP | `sigaa_export_ics` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
+| MCP | `sigaa_whats_new` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_download_historico` | Pending |
 | MCP | `sigaa_download_declaracao_vinculo` | Pending |
 | MCP | `sigaa_download_atestado_matricula` | Pending |
@@ -63,11 +63,12 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | Cross-cutting | Status |
 |---|---|
 | UFPB/UFG portal capability | Offline gate only, no live evidence |
-| UFCG provisional | Rejected by offline gate, test exercised CLI |
+| UFCG provisional | Capability gates match Python (CLI exit 1 / JSON `unsupported`, MCP `isError`); `whatsnew` stays available as in Python |
 | CPU, Metal, CUDA challenge mechanisms | CPU ported and verified (including Python cross-runtime byte-for-byte parity); Metal native N-API addon ported and live-verified on Apple Silicon; CUDA N-API addon ported with host-compiled kernel verification (live NVIDIA device test pending NVIDIA hardware) |
-| SQLite | Writable store ported: reference schema, additive migrations with pre-migration backup, all repository operations, `sync_run`, `watch_state`; verified both ways against the Python reference on disposable stores. Surfaces still use explicit-path read-only readers until wired |
+| SQLite | Writable store ported (schema, additive migrations with pre-migration backup, repository, `sync_run`, `watch_state`); CLI and MCP open it like Python (`--db`, `SIGAA_DB`, XDG default, created on first use). Keyring-selected active institution pending |
 | Watch/unread | Not ported |
 | Mock UFPB HTTP fixture server | Loopback mock HTTP server verified for UFPB login/ALTCHA flow and security guards; full portal/turma simulator pending |
 | Keyring | Not ported |
-| Hosted mode | Explicit startup rejection; no hosted support |
+| CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command); usage/help text differs. Unported reference commands exit 2 with an explicit not-ported message |
+| Hosted mode | `SIGAA_MODE=hosted` accepted; it withholds only download tools, none ported yet; unknown modes refuse startup |
 | Local package | Alternate names installed under disposable prefix only |
