@@ -8,6 +8,7 @@ import { pbkdf2Sync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { referencePython } from "../support/reference-python.js";
 
 import {
   BACKEND_ENV,
@@ -493,8 +494,8 @@ test("solveChallenge backend dispatch: auto, cpu, metal, cuda, fallback, timeout
 });
 
 test("cross-runtime parity with Python reference sigaa.altcha", (t) => {
-  const py = resolve("../python-reference/.venv/bin/python");
-  if (!existsSync(py)) {
+  const py = referencePython();
+  if (!py) {
     t.skip("reference python virtualenv not present");
     return;
   }
