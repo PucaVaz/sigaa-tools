@@ -40,7 +40,7 @@ test("real MCP stdio exposes only verified tool and local list wire contract",as
   const transport=new StdioClientTransport({command:process.execPath,args:[mcp],env:f.env,stderr:"pipe"});
   try {
     await client.connect(transport);
-    assert.deepEqual((await client.listTools()).tools.map(t=>t.name),["sigaa_list_deadlines"]);
+    assert.deepEqual((await client.listTools()).tools.map(t=>t.name),["sigaa_list_deadlines","sigaa_list_news","sigaa_list_materials"]);
     const {id_turma,...rest}=expected;
     for (const args of [{},{class_code:null},{class_code:"C1"}]) {
       const response=await client.callTool({name:"sigaa_list_deadlines",arguments:args});
