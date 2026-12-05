@@ -1,10 +1,10 @@
 # Compatibility and acceptance matrix
 
-All entries are pending TypeScript verification. Names from reference inventory; flags and schemas require detailed reference assertions.
+Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HTML fixtures, 29 MCP tool decorators, 25 listed CLI commands/subcommands. Pending means not ported or validated; no complete migration claim.
 
 | Surface | Capability | Evidence status |
 |---|---|---|
-| CLI | `login` | Pending |
+| CLI | `login` | Blocked: no auth or keyring implementation; CPU challenge handling not ported |
 | CLI | `init` | Pending |
 | CLI | `sync` | Pending |
 | CLI | `classes` | Pending |
@@ -16,7 +16,7 @@ All entries are pending TypeScript verification. Names from reference inventory;
 | CLI | `sipac` | Pending |
 | CLI | `process` | Pending |
 | CLI | `search` | Pending |
-| CLI | `deadlines` | Pending |
+| CLI | `deadlines` | Partial: built/installed JSON and class filter verified; explicit DB only; text and remaining flag edge cases not exhaustively tested |
 | CLI | `ics` | Pending |
 | CLI | `matricula` | Pending |
 | CLI | `historico` | Pending |
@@ -41,14 +41,14 @@ All entries are pending TypeScript verification. Names from reference inventory;
 | MCP | `sigaa_get_curriculum` | Pending |
 | MCP | `sigaa_list_extension_participations` | Pending |
 | MCP | `sigaa_search_extension_opportunities` | Pending |
-| MCP | `sigaa_apply_extension_selection` | Pending |
+| MCP | `sigaa_apply_extension_selection` | Excluded from current read-only slice; no university writes |
 | MCP | `sipac_get_public_process` | Pending |
 | MCP | `sipac_search_public_processes` | Pending |
 | MCP | `sigaa_get_turma_grades` | Pending |
 | MCP | `sigaa_get_attendance` | Pending |
 | MCP | `sigaa_get_course_plan` | Pending |
 | MCP | `sigaa_find_classmate` | Pending |
-| MCP | `sigaa_list_deadlines` | Pending |
+| MCP | `sigaa_list_deadlines` | Partial: real stdio, nullable filter and Python result shape verified; other edge cases pending |
 | MCP | `sigaa_get_tarefa_body` | Pending |
 | MCP | `sigaa_download_tarefa_anexo` | Pending |
 | MCP | `sigaa_export_ics` | Pending |
@@ -58,3 +58,16 @@ All entries are pending TypeScript verification. Names from reference inventory;
 | MCP | `sigaa_download_atestado_matricula` | Pending |
 | MCP | `sigaa_matricula_open_turmas` | Pending |
 | MCP | `sigaa_sync` | Pending |
+
+
+| Cross-cutting | Status |
+|---|---|
+| UFPB/UFG portal capability | Offline gate only, no live evidence |
+| UFCG provisional | Rejected by offline gate, test exercised CLI |
+| CPU, Metal, CUDA challenge mechanisms | Not ported |
+| SQLite | Read-only deadline query on synthetic Python-created store; writes, migrations and other tables pending |
+| Watch/unread | Not ported |
+| Mock UFPB HTTP fixture server | Not built |
+| Keyring | Not ported |
+| Hosted mode | Explicit startup rejection; no hosted support |
+| Local package | Alternate names installed under disposable prefix only |
