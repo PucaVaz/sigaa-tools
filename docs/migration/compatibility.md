@@ -65,7 +65,7 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | UFPB/UFG portal capability | Offline gate only, no live evidence |
 | UFCG provisional | Rejected by offline gate, test exercised CLI |
 | CPU, Metal, CUDA challenge mechanisms | CPU ported and verified (including Python cross-runtime byte-for-byte parity); Metal native N-API addon ported and live-verified on Apple Silicon; CUDA N-API addon ported with host-compiled kernel verification (live NVIDIA device test pending NVIDIA hardware) |
-| SQLite | Read-only deadline/news/materials queries on synthetic Python-created store; writes, migrations and other tables pending |
+| SQLite | Writable store ported: reference schema, additive migrations with pre-migration backup, all repository operations, `sync_run`, `watch_state`; verified both ways against the Python reference on disposable stores. Surfaces still use explicit-path read-only readers until wired |
 | Watch/unread | Not ported |
 | Mock UFPB HTTP fixture server | Loopback mock HTTP server verified for UFPB login/ALTCHA flow and security guards; full portal/turma simulator pending |
 | Keyring | Not ported |
