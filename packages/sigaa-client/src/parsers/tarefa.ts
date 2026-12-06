@@ -7,7 +7,7 @@
  * "Responder tarefa" form. We replay that postback (same form/field the browser
  * posts), then read the `label` / `div.campo` rows it lays the details out in.
  */
-import { type Element, findParent, parseHtml, pyStrip, TextNode } from "../html/soup.js";
+import { type Element, findParent, parseHtml, pyStrip } from "../html/soup.js";
 import { casefold, type Soup } from "./common.js";
 import { inlineLinkTargets } from "./links.js";
 import { pageParser } from "./variants.js";
