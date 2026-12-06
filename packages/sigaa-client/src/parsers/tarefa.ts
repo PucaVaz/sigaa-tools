@@ -42,7 +42,7 @@ export function buildEventPostback(portalHtml: string, eventId: string, viewstat
 }
 
 function recognizedEvent(soup: Soup): boolean {
-  return eventForm(soup) !== null || findAnyString(soup, NOTICE_RE) !== null;
+  return eventForm(soup) !== null || soup.findString(NOTICE_RE) !== null;
 }
 
 /**
@@ -57,7 +57,7 @@ export const parseTarefaBody = pageParser(
   (soup: Soup): Record<string, string> | null => {
     const form = eventForm(soup);
     if (form === null) {
-      const notice = findAnyString(soup, NOTICE_RE);
+      const notice = soup.findString(NOTICE_RE);
       return notice ? { [NOTICE_FIELD]: pyStrip(notice.data) } : null;
     }
     const fields: Record<string, string> = {};
@@ -76,7 +76,7 @@ export const parseTarefaBody = pageParser(
 
 /** The href of the teacher's attached file on a tarefa page, or null. */
 export function findProfessorAttachment(html: string): string | null {
-  const node = findAnyString(parseHtml(html), ATTACHMENT_RE);
+  const node = parseHtml(html).findString(ATTACHMENT_RE);
   if (node === null) return null;
   const anchor = findParent(node, "a");
   return anchor?.get("href") || null;
@@ -90,17 +90,4 @@ function eventForm(soup: Soup): Element | null {
   }
   const campo = soup.find("div", { class: "campo" });
   return campo ? campo.findParent("form") : null;
-}
-
-/**
- * BeautifulSoup's `find(string=pattern)`, which also matches comments.
- *
- * `Element.findString` skips comments; this parser keeps the reference's
- * reading, where a notice inside a comment still counts.
- */
-function findAnyString(soup: Soup, pattern: RegExp): TextNode | null {
-  for (const node of soup.descendants()) {
-    if (node instanceof TextNode && pattern.test(node.data)) return node;
-  }
-  return null;
 }
