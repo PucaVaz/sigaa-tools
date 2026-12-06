@@ -189,10 +189,10 @@ export class Element {
     return this.findAll(name, { ...options, limit: 1 })[0] ?? null;
   }
 
-  /** BeautifulSoup's `find(string=pattern)`: the first matching descendant string. */
+  /** BeautifulSoup's `find(string=pattern)`: the first matching descendant string, comments included. */
   findString(pattern: string | RegExp): TextNode | null {
     for (const node of this.descendants()) {
-      if (node instanceof TextNode && node.kind === "text" && textMatches(node.data, pattern)) return node;
+      if (node instanceof TextNode && textMatches(node.data, pattern)) return node;
     }
     return null;
   }
