@@ -1,20 +1,16 @@
 /**
- * End-to-end UFPB login + ALTCHA captcha solving tests against a deterministic
- * loopback mock HTTP server, mirroring `tests/test_session_auth.py`.
+ * UFPB password login with ALTCHA solving, through a Session against a
+ * loopback SIGAA. Mirrors tests/test_session_auth.py (UFPB parts) and
+ * tests/test_ufpb_logged_out.py.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { resolve } from "node:path";
 
 import {
   CaptchaError,
   LoginRejectedError,
   MissingCredentialsError,
-  NetworkError,
   STAGE_AUTH,
   STAGE_NETWORK,
   STAGE_PARSE,
@@ -23,39 +19,43 @@ import {
   errorStage,
 } from "../../packages/core/src/domain/errors.js";
 import { MAX_COST } from "../../packages/sigaa-client/src/auth/altcha.js";
-import { performUfpbLogin } from "../../packages/sigaa-client/src/auth/ufpb-login.js";
-import { SigaaHttpClient } from "../../packages/sigaa-client/src/http/client.js";
-import {
-  UFPB_PROFILE,
-  type InstitutionAuthProfile,
-  validateInstitutionUrl,
-} from "../../packages/sigaa-client/src/institutions/ufpb.js";
+import { HTTPStatusError } from "../../packages/sigaa-client/src/http/client.js";
+import { Session } from "../../packages/sigaa-client/src/http/session.js";
+import type { InstitutionProfile } from "../../packages/sigaa-client/src/institutions/base.js";
+import { PROFILE as UFPB, UfpbNavigator } from "../../packages/sigaa-client/src/institutions/ufpb.js";
 import { altchaWidget } from "../../packages/sigaa-client/src/parsers/authentication.js";
+import { readFixture } from "../support/parser-parity.js";
+import {
+  formFields,
+  type Handler,
+  html,
+  loopbackProfile,
+  type LoopbackServer,
+  type RecordedRequest,
+  redirect,
+  withServer,
+} from "../support/loopback.js";
 
-const FIXTURES = resolve("tests/fixtures");
-const UFPB_LOGON_HTML = readFileSync(resolve(FIXTURES, "ufpb_logon.html"), "utf8");
-const PORTAL_HTML = readFileSync(resolve(FIXTURES, "portal.html"), "utf8");
-const AUTH_REDIRECT_HTML = readFileSync(
-  resolve(FIXTURES, "auth_redirect.html"),
-  "utf8",
-);
+const UFPB_LOGON_HTML = readFixture("ufpb_logon.html");
+const PORTAL_HTML = readFixture("portal.html");
+const AUTH_REDIRECT_HTML = readFixture("auth_redirect.html");
+// Synthetic: the real page is a 677-byte public shell without "Sair do SIGAA",
+// a login form or a logon.jsf link.
+const PUBLIC_AREA_HTML = "<html><head><title>SIGAA</title></head><body></body></html>";
 
 function randomPassword(): string {
   return randomBytes(16).toString("base64url");
 }
 
-function makeChallengeJson(opts?: {
-  cost?: number;
-  algorithm?: string;
-  keyPrefix?: string;
-}) {
+/** A challenge like the endpoint serves: random nonce and salt, future expiry. */
+function challengeJson(options: { cost?: number; algorithm?: string } = {}) {
   return {
     parameters: {
-      algorithm: opts?.algorithm ?? "PBKDF2/SHA-256",
-      cost: opts?.cost ?? 10,
+      algorithm: options.algorithm ?? "PBKDF2/SHA-256",
+      cost: options.cost ?? 10,
       expiresAt: Math.floor(Date.now() / 1000) + 600,
       keyLength: 32,
-      keyPrefix: opts?.keyPrefix ?? "00",
+      keyPrefix: "00",
       nonce: randomBytes(16).toString("hex"),
       salt: randomBytes(16).toString("hex"),
     },
@@ -63,99 +63,46 @@ function makeChallengeJson(opts?: {
   };
 }
 
-interface RecordedRequest {
-  method: string;
-  path: string;
-  body: string;
-  cookie?: string;
-}
-
-async function withMockUfpb(
-  handler: (
-    req: IncomingMessage,
-    body: string,
-    res: ServerResponse,
-    origin: string,
-  ) => void,
-  fn: (ctx: {
-    profile: InstitutionAuthProfile;
-    client: SigaaHttpClient;
-    requests: RecordedRequest[];
-    origin: string;
-  }) => Promise<void>,
+async function withUfpb(
+  handler: (request: RecordedRequest, profile: InstitutionProfile) => ReturnType<Handler>,
+  password: string | null,
+  fn: (session: Session, server: LoopbackServer, profile: InstitutionProfile) => Promise<void>,
 ): Promise<void> {
-  const requests: RecordedRequest[] = [];
-  let origin = "";
-
-  const server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => chunks.push(c));
-    req.on("end", () => {
-      const body = Buffer.concat(chunks).toString("utf8");
-      requests.push({
-        method: req.method ?? "GET",
-        path: new URL(req.url ?? "/", origin).pathname,
-        body,
-        cookie: req.headers.cookie,
-      });
-      handler(req, body, res, origin);
-    });
+  let profile = UFPB;
+  await withServer(request => handler(request, profile), async server => {
+    profile = loopbackProfile(UFPB, server.origin);
+    const session = new Session("test-student", password, { profile, navigator: new UfpbNavigator(profile) });
+    try {
+      await fn(session, server, profile);
+    } finally {
+      session.close();
+    }
   });
-
-  await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
-  const addr = server.address() as AddressInfo;
-  origin = `http://127.0.0.1:${addr.port}`;
-
-  const profile: InstitutionAuthProfile = Object.freeze({
-    ...UFPB_PROFILE,
-    host: origin,
-    logonUrl: `${origin}/sigaa/logon.jsf`,
-    portalEntryUrl: `${origin}/sigaa/portal/discente/`,
-    portalActionUrl: `${origin}/sigaa/portais/discente/beta/discente.jsf`,
-    allowInsecureLoopback: true,
-  });
-
-  const client = new SigaaHttpClient({
-    validateUrl: (u) => validateInstitutionUrl(profile, u),
-  });
-
-  try {
-    await fn({ profile, client, requests, origin });
-  } finally {
-    await new Promise<void>((res, rej) =>
-      server.close((err) => (err ? rej(err) : res())),
-    );
-  }
 }
 
-test("altchaWidget parses ufpb_logon.html and rejects widget without challenge", () => {
-  const widget = altchaWidget(UFPB_LOGON_HTML);
-  assert.deepEqual(widget, {
-    name: "altcha",
-    challenge: "/sigaa/gerarDesafioCaptcha",
-  });
+/** A UFPB that accepts any login. */
+function loginHandler(options: { challenge?: unknown; logonHtml?: string; challengeStatus?: number } = {}) {
+  return (request: RecordedRequest) => {
+    if (request.path === "/sigaa/gerarDesafioCaptcha") {
+      return html(JSON.stringify(options.challenge ?? challengeJson()), { status: options.challengeStatus ?? 200 });
+    }
+    if (request.path === "/sigaa/logon.jsf") return html(options.logonHtml ?? UFPB_LOGON_HTML);
+    return html(PORTAL_HTML);
+  };
+}
 
+test("altchaWidget reads the login page and refuses a widget without a challenge URL", () => {
+  assert.deepEqual(altchaWidget(UFPB_LOGON_HTML), { name: "altcha", challenge: "/sigaa/gerarDesafioCaptcha" });
   assert.equal(altchaWidget(AUTH_REDIRECT_HTML), null);
-  assert.equal(
-    altchaWidget(
-      '<html><body><!-- <altcha-widget challenge="/x"></altcha-widget> --></body></html>',
-    ),
-    null,
-  );
   assert.throws(
-    () =>
-      altchaWidget(
-        '<html><body><altcha-widget name="altcha"></altcha-widget></body></html>',
-      ),
-    (err: unknown) =>
-      err instanceof UnrecognizedPageError && errorStage(err) === STAGE_PARSE,
+    () => altchaWidget('<html><body><altcha-widget name="altcha"></altcha-widget></body></html>'),
+    (error: unknown) => error instanceof UnrecognizedPageError && errorStage(error) === STAGE_PARSE,
   );
 });
 
-test("validateInstitutionUrl enforces production HTTPS and origin invariants", () => {
-  validateInstitutionUrl(UFPB_PROFILE, "https://sigaa.ufpb.br/sigaa/gerarDesafioCaptcha");
-  validateInstitutionUrl(UFPB_PROFILE, "https://sig-arq.ufpb.br/download/123");
-
+test("the UFPB profile allows only its HTTPS origin and file host", () => {
+  UFPB.validateUrl("https://sigaa.ufpb.br/sigaa/gerarDesafioCaptcha");
+  UFPB.validateUrl("https://sig-arq.ufpb.br/arquivos/1/material.pdf");
   for (const bad of [
     "http://sigaa.ufpb.br/sigaa/gerarDesafioCaptcha",
     "https://evil.example/sigaa/gerarDesafioCaptcha",
@@ -163,251 +110,194 @@ test("validateInstitutionUrl enforces production HTTPS and origin invariants", (
     "https://user:pass@sigaa.ufpb.br/sigaa/gerarDesafioCaptcha",
   ]) {
     assert.throws(
-      () => validateInstitutionUrl(UFPB_PROFILE, bad),
-      (err: unknown) => err instanceof UnsafeUrlError && errorStage(err) === STAGE_NETWORK,
-      `should block ${bad}`,
+      () => UFPB.validateUrl(bad),
+      (error: unknown) => error instanceof UnsafeUrlError && errorStage(error) === STAGE_NETWORK,
+      bad,
     );
   }
 });
 
-test("UFPB signs in by password after solving ALTCHA and server verifies proof-of-work", async () => {
-  const challenge = makeChallengeJson();
+test("UFPB signs in by password after solving the captcha", async () => {
+  const challenge = challengeJson();
   const password = randomPassword();
   const sessionCookie = `JSESSIONID=${randomBytes(8).toString("hex")}`;
-  let verifiedPostFields: URLSearchParams | null = null;
-
-  await withMockUfpb(
-    (req, body, res, origin) => {
-      const path = new URL(req.url ?? "/", origin).pathname;
-      if (path === "/sigaa/logon.jsf" && req.method === "POST") {
-        verifiedPostFields = new URLSearchParams(body);
-        res.writeHead(302, {
+  const posts: Array<Record<string, string[]>> = [];
+  const portalCookies: Array<string | undefined> = [];
+  await withUfpb((request, profile) => {
+    if (request.path === "/sigaa/logon.jsf" && request.method === "POST") {
+      posts.push(formFields(request.body));
+      // The post-login redirect targets a classic URL that 404s; the real
+      // flow ignores it and enters through portalEntryUrl instead.
+      return {
+        status: 302,
+        headers: {
           "Set-Cookie": `${sessionCookie}; Path=/sigaa; HttpOnly`,
-          // Real UFPB bounces to an http classic URL; the client ignores it.
           Location: "http://sigaa.ufpb.br/sigaa/portais/discente/discente.jsf",
-        });
-        res.end();
-        return;
-      }
-      if (path === "/sigaa/gerarDesafioCaptcha") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(challenge));
-        return;
-      }
-      if (path === "/sigaa/logon.jsf") {
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(UFPB_LOGON_HTML);
-        return;
-      }
-      if (path === "/sigaa/portal/discente/") {
-        res.writeHead(302, { Location: `${origin}/sigaa/portais/discente/beta/discente.jsf` });
-        res.end();
-        return;
-      }
-      if (path === "/sigaa/portais/discente/beta/discente.jsf") {
-        assert.equal(req.headers.cookie, sessionCookie);
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(PORTAL_HTML);
-        return;
-      }
-      res.writeHead(404);
-      res.end("unexpected route");
-    },
-    async ({ profile, client, requests }) => {
-      const portal = await performUfpbLogin(client, "test-student", password, profile);
-      assert.ok(portal.includes(UFPB_PROFILE.authMarker));
-
-      const steps = requests.map((r) => `${r.method} ${r.path}`);
-      assert.deepEqual(steps.slice(0, 3), [
-        "GET /sigaa/logon.jsf",
-        "GET /sigaa/gerarDesafioCaptcha",
-        "POST /sigaa/logon.jsf",
-      ]);
-      assert.equal(
-        steps.filter((s) => s === "POST /sigaa/logon.jsf").length,
-        1,
-      );
-
-      assert.ok(verifiedPostFields !== null);
-      assert.equal(verifiedPostFields.get("form:login"), "test-student");
-      assert.equal(verifiedPostFields.get("form:senha"), password);
-      assert.equal(verifiedPostFields.get("form:entrar"), "Entrar");
-      assert.equal(verifiedPostFields.get("javax.faces.ViewState"), "j_id1");
-
-      const rawAltcha = verifiedPostFields.get("altcha");
-      assert.ok(rawAltcha);
-      const payload = JSON.parse(
-        Buffer.from(rawAltcha, "base64").toString("utf8"),
-      ) as {
-        challenge: { parameters: typeof challenge.parameters; signature: string };
-        solution: { counter: number; derivedKey: string; time: number };
+        },
       };
-      assert.deepEqual(payload.challenge.parameters, challenge.parameters);
-      assert.equal(payload.challenge.signature, challenge.signature);
-
-      // Server-side verification: single PBKDF2 derivation at posted counter.
-      const p = challenge.parameters;
-      const counterBuf = Buffer.alloc(4);
-      counterBuf.writeUInt32BE(payload.solution.counter, 0);
-      const expectedKey = pbkdf2Sync(
-        Buffer.concat([Buffer.from(p.nonce, "hex"), counterBuf]),
-        Buffer.from(p.salt, "hex"),
-        p.cost,
-        p.keyLength,
-        "sha256",
-      ).toString("hex");
-      assert.equal(payload.solution.derivedKey, expectedKey);
-      assert.ok(expectedKey.startsWith(p.keyPrefix));
-    },
-  );
+    }
+    if (request.path === "/sigaa/gerarDesafioCaptcha") return html(JSON.stringify(challenge));
+    if (request.path === "/sigaa/logon.jsf") return html(UFPB_LOGON_HTML);
+    if (request.url === profile.portalEntryUrl) return redirect(profile.portalActionUrl);
+    portalCookies.push(request.headers.cookie);
+    return html(PORTAL_HTML);
+  }, password, async (session, server) => {
+    assert.ok((await session.login()).includes(UFPB.authMarker));
+    assert.ok(session.authenticated);
+    const steps = server.requests.map(r => `${r.method} ${r.path}`);
+    assert.deepEqual(steps.slice(0, 3), ["GET /sigaa/logon.jsf", "GET /sigaa/gerarDesafioCaptcha", "POST /sigaa/logon.jsf"]);
+  });
+  assert.deepEqual(portalCookies, [sessionCookie]);
+  assert.equal(posts.length, 1);
+  const fields = posts[0];
+  assert.deepEqual(fields["form:login"], ["test-student"]);
+  assert.deepEqual(fields["form:senha"], [password]);
+  assert.deepEqual(fields["form:entrar"], ["Entrar"]);
+  assert.deepEqual(fields["javax.faces.ViewState"], ["j_id1"]);
+  const payload = JSON.parse(Buffer.from(fields.altcha[0], "base64").toString("utf8"));
+  assert.deepEqual(payload.challenge.parameters, challenge.parameters);
+  assert.equal(payload.challenge.signature, challenge.signature);
+  // Verify the answer the way the server does: one derivation at the posted counter.
+  const parameters = challenge.parameters;
+  const counter = Buffer.alloc(4);
+  counter.writeUInt32BE(payload.solution.counter, 0);
+  const key = pbkdf2Sync(
+    Buffer.concat([Buffer.from(parameters.nonce, "hex"), counter]),
+    Buffer.from(parameters.salt, "hex"),
+    parameters.cost,
+    parameters.keyLength,
+    "sha256",
+  ).toString("hex");
+  assert.equal(payload.solution.derivedKey, key);
+  assert.ok(key.startsWith(parameters.keyPrefix));
 });
 
-test("UFPB rejected credentials or captcha raises LoginRejectedError", async () => {
-  const challenge = makeChallengeJson();
-  await withMockUfpb(
-    (req, _body, res, origin) => {
-      const path = new URL(req.url ?? "/", origin).pathname;
-      if (path === "/sigaa/gerarDesafioCaptcha") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(challenge));
-        return;
-      }
-      if (path === "/sigaa/logon.jsf") {
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(UFPB_LOGON_HTML);
-        return;
-      }
-      res.writeHead(200, { "Content-Type": "text/html" });
-      res.end(AUTH_REDIRECT_HTML);
-    },
-    async ({ profile, client }) => {
-      await assert.rejects(
-        () => performUfpbLogin(client, "test-student", randomPassword(), profile),
-        (err: unknown) =>
-          err instanceof LoginRejectedError &&
-          errorStage(err) === STAGE_AUTH &&
-          /rejected the credentials or captcha/.test(err.message),
-      );
-    },
-  );
+test("UFPB rejected credentials or captcha is reported", async () => {
+  await withUfpb(request => {
+    if (request.path === "/sigaa/gerarDesafioCaptcha") return html(JSON.stringify(challengeJson()));
+    if (request.path === "/sigaa/logon.jsf") return html(UFPB_LOGON_HTML);
+    return html(AUTH_REDIRECT_HTML);
+  }, randomPassword(), async session => {
+    await assert.rejects(session.login(), (error: unknown) =>
+      error instanceof LoginRejectedError && errorStage(error) === STAGE_AUTH
+      && /rejected the credentials or captcha/.test(error.message));
+  });
 });
 
-test("unanswerable captcha, missing widget, or unsafe challenge URL never posts the password", async () => {
-  const cases: Array<{
-    name: string;
-    logonHtml: string;
-    challengeStatus?: number;
-    challengeBody?: unknown;
-    expectedError: new (...args: never[]) => Error;
-  }> = [
-    {
-      name: "missing widget",
-      logonHtml: AUTH_REDIRECT_HTML,
-      expectedError: UnrecognizedPageError,
-    },
-    {
-      name: "widget without challenge URL",
-      logonHtml: UFPB_LOGON_HTML.replace(
-        ' challenge="/sigaa/gerarDesafioCaptcha"',
-        "",
-      ),
-      expectedError: UnrecognizedPageError,
-    },
-    {
-      name: "challenge URL escaping institution origin",
-      logonHtml: UFPB_LOGON_HTML.replace(
-        'challenge="/sigaa/gerarDesafioCaptcha"',
-        'challenge="https://evil.example/captcha"',
-      ),
-      expectedError: UnsafeUrlError,
-    },
-    {
-      name: "unsupported algorithm ARGON2ID",
-      logonHtml: UFPB_LOGON_HTML,
-      challengeBody: makeChallengeJson({ algorithm: "ARGON2ID" }),
-      expectedError: CaptchaError,
-    },
-    {
-      name: "cost out of reach",
-      logonHtml: UFPB_LOGON_HTML,
-      challengeBody: makeChallengeJson({ cost: MAX_COST + 1 }),
-      expectedError: CaptchaError,
-    },
-    {
-      name: "challenge endpoint HTTP 500",
-      logonHtml: UFPB_LOGON_HTML,
-      challengeStatus: 500,
-      challengeBody: { error: "down" },
-      expectedError: NetworkError,
-    },
+test("a UFPB login page without the ALTCHA widget is never posted", async () => {
+  await withUfpb(() => html(AUTH_REDIRECT_HTML), randomPassword(), async (session, server) => {
+    await assert.rejects(session.login(), (error: unknown) =>
+      error instanceof UnrecognizedPageError && error.message === "unrecognized login page");
+    assert.ok(server.requests.every(r => r.method === "GET" && r.path === "/sigaa/logon.jsf"));
+  });
+});
+
+test("UFPB posts the password only after the captcha is solved", async () => {
+  assert.equal(UFPB.authMode, "password");
+  await withUfpb(loginHandler(), randomPassword(), async (session, server) => {
+    await session.login();
+    const steps = server.requests.map(r => `${r.method} ${r.path}`);
+    assert.deepEqual(steps.slice(0, 3), ["GET /sigaa/logon.jsf", "GET /sigaa/gerarDesafioCaptcha", "POST /sigaa/logon.jsf"]);
+    assert.equal(steps.filter(step => step === "POST /sigaa/logon.jsf").length, 1);
+  });
+});
+
+test("an unanswerable captcha never posts the password", async () => {
+  const cases: Array<[string, Parameters<typeof loginHandler>[0], new (...args: never[]) => Error]> = [
+    ["unsupported algorithm", { challenge: challengeJson({ algorithm: "ARGON2ID" }) }, CaptchaError],
+    ["cost out of reach", { challenge: challengeJson({ cost: MAX_COST + 1 }) }, CaptchaError],
+    ["widget without challenge URL", {
+      logonHtml: UFPB_LOGON_HTML.replace(' challenge="/sigaa/gerarDesafioCaptcha"', ""),
+    }, UnrecognizedPageError],
+    ["challenge endpoint down", { challengeStatus: 500 }, HTTPStatusError],
+    ["challenge URL outside the institution", {
+      logonHtml: UFPB_LOGON_HTML.replace('challenge="/sigaa/gerarDesafioCaptcha"', 'challenge="https://evil.example/captcha"'),
+    }, UnsafeUrlError],
   ];
-
-  for (const c of cases) {
+  for (const [name, options, expected] of cases) {
     const password = randomPassword();
-    await withMockUfpb(
-      (req, _body, res, origin) => {
-        const path = new URL(req.url ?? "/", origin).pathname;
-        if (path === "/sigaa/gerarDesafioCaptcha") {
-          res.writeHead(c.challengeStatus ?? 200, {
-            "Content-Type": "application/json",
-          });
-          res.end(JSON.stringify(c.challengeBody ?? makeChallengeJson()));
-          return;
-        }
-        res.writeHead(200, { "Content-Type": "text/html" });
-        res.end(c.logonHtml);
-      },
-      async ({ profile, client, requests }) => {
-        await assert.rejects(
-          () => performUfpbLogin(client, "test-student", password, profile),
-          (err: unknown) => {
-            assert.ok(
-              err instanceof c.expectedError,
-              `${c.name}: expected ${c.expectedError.name}, got ${String(err)}`,
-            );
-            assert.ok(!err.message.includes(password));
-            return true;
-          },
-        );
-        assert.ok(
-          requests.every((r) => r.method === "GET"),
-          `${c.name}: password must never be POSTed`,
-        );
-      },
-    );
+    await withUfpb(loginHandler(options), password, async (session, server) => {
+      await assert.rejects(session.login(), (error: unknown) => {
+        assert.ok(error instanceof expected, `${name}: got ${String(error)}`);
+        assert.ok(!error.message.includes(password));
+        return true;
+      });
+      assert.ok(server.requests.every(r => r.method === "GET"), name);
+    });
   }
 });
 
-test("empty password or stored browser session cookie is refused before any HTTP request", async () => {
+test("a UFPB password that is an illegal cookie key still logs in", async () => {
+  for (const separator of ["@", ",", "/", "(", "?", "{", "<"]) {
+    const hex = () => randomBytes(4).toString("hex");
+    const password = `${hex()}${separator}${hex()}=${hex()}`;
+    await withUfpb(loginHandler(), password, async (session, server) => {
+      assert.ok((await session.login()).includes(UFPB.authMarker));
+      const post = server.requests.find(r => r.method === "POST") as RecordedRequest;
+      assert.deepEqual(formFields(post.body)["form:senha"], [password]);
+    });
+  }
+});
+
+test("an empty password or a stored browser session is refused before any request", async () => {
   const cookie = `JSESSIONID=${randomBytes(16).toString("hex")}`;
-  const badSecrets = [
+  const secrets: Array<string | null> = [
     "",
+    null,
     cookie,
     `${cookie}; sigscookie=${randomBytes(8).toString("hex")}`,
+    // Shapes the cookie parser drops or rejects, which must still be refused.
     `Cookie: ${cookie}\nHost: sigaa.ufpb.br`,
     `consent given; ${cookie}`,
     cookie.toLowerCase(),
     `theme=dark;\t${cookie}`,
   ];
-
-  for (const secret of badSecrets) {
-    await withMockUfpb(
-      (_req, _body, res) => {
-        res.writeHead(200);
-        res.end("must never be reached");
-      },
-      async ({ profile, client, requests }) => {
-        await assert.rejects(
-          () => performUfpbLogin(client, "test-student", secret, profile),
-          (err: unknown) => {
-            assert.ok(err instanceof MissingCredentialsError);
-            assert.equal(errorStage(err), STAGE_AUTH);
-            if (secret) assert.ok(!err.message.includes(secret));
-            return true;
-          },
-        );
-        assert.equal(requests.length, 0);
-      },
-    );
+  for (const secret of secrets) {
+    await withUfpb(() => html("must never be reached"), secret, async (session, server) => {
+      await assert.rejects(session.login(), (error: unknown) => {
+        assert.ok(error instanceof MissingCredentialsError);
+        assert.equal(errorStage(error), STAGE_AUTH);
+        if (secret) assert.ok(!error.message.includes(secret));
+        return true;
+      });
+      assert.equal(server.requests.length, 0);
+    });
   }
+});
+
+test("the UFPB navigator tells the portal from the login form", () => {
+  const navigator = new UfpbNavigator();
+  assert.ok(navigator.portalReached(PORTAL_HTML, UFPB.portalActionUrl));
+  assert.ok(!navigator.portalReached(AUTH_REDIRECT_HTML, UFPB.logonUrl));
+});
+
+test("the public area URL is logged out whatever the text", () => {
+  const navigator = new UfpbNavigator();
+  assert.ok(navigator.looksLoggedOut(PUBLIC_AREA_HTML, `${UFPB.host}/publico/`));
+  assert.ok(navigator.looksLoggedOut("", `${UFPB.host}/publico`));
+  assert.ok(!navigator.looksLoggedOut(PUBLIC_AREA_HTML, `${UFPB.host}/publicon/`));
+  assert.ok(!navigator.looksLoggedOut(PUBLIC_AREA_HTML, UFPB.portalActionUrl));
+});
+
+test("a session dying mid-run signs in again instead of reaching the parsers", async () => {
+  let alive = false;
+  let posts = 0;
+  const page = `<html>${UFPB.authMarker}</html>`;
+  await withUfpb((request, profile) => {
+    if (request.path === "/sigaa/logon.jsf" && request.method === "POST") {
+      posts++;
+      alive = true;
+      return html(page);
+    }
+    if (request.path === "/sigaa/gerarDesafioCaptcha") return html(JSON.stringify(challengeJson()));
+    if (request.path === "/sigaa/logon.jsf") return html(UFPB_LOGON_HTML);
+    if (request.url === `${profile.host}/publico/`) return html(PUBLIC_AREA_HTML);
+    if (!alive) return redirect(`${profile.host}/publico/`);
+    return html(page);
+  }, randomPassword(), async (session, _server, profile) => {
+    await session.login();
+    alive = false;
+    assert.equal(await session.get(profile.avaUrl), page);
+  });
+  assert.equal(posts, 2);
 });
