@@ -29,7 +29,7 @@ function discover(): ReadonlyMap<string, Institution> {
   return new Map([[DEFAULT, fallback], ...providers]);
 }
 
-const PROVIDERS = discover();
+const PROVIDERS = new Map(discover());
 
 export function getInstitution(key?: string | null): Institution {
   const institution = PROVIDERS.get(key || DEFAULT);
@@ -39,4 +39,19 @@ export function getInstitution(key?: string | null): Institution {
 
 export function allInstitutions(): readonly Institution[] {
   return [...PROVIDERS.values()];
+}
+
+/**
+ * Test-only: serve `institution` under `key` until the returned restore runs.
+ *
+ * The Python reference's tests swap `registry._PROVIDERS` entries to point a
+ * provider at a loopback mock; this is the same hook without exposing the map.
+ */
+export function replaceInstitutionForTesting(key: string, institution: Institution): () => void {
+  const previous = PROVIDERS.get(key);
+  PROVIDERS.set(key, institution);
+  return () => {
+    if (previous === undefined) PROVIDERS.delete(key);
+    else PROVIDERS.set(key, previous);
+  };
 }
