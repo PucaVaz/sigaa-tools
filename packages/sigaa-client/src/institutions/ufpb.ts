@@ -23,7 +23,8 @@ import { altchaWidget, urljoin } from "../parsers/authentication.js";
 import { pageFingerprint } from "../parsers/common.js";
 import { pyRepr } from "../python.js";
 import { InstitutionProfile, MenuLabel, type Navigator, urlsplit } from "./base.js";
-import { buildEventPostback, buildMenuPostback, findMenuField } from "./postbacks.js";
+import { buildMenuPostback, findMenuField } from "../parsers/portal.js";
+import { buildEventPostback } from "../parsers/tarefa.js";
 
 export const HOST = "https://sigaa.ufpb.br";
 export const BASE = `${HOST}/sigaa`;
