@@ -68,3 +68,6 @@ export function compareCodePoints(left: string, right: string): number {
   }
   return a.length - b.length;
 }
+
+/** Python's `KeyError`: a missing mapping key, such as an undeclared menu label. */
+export class KeyError extends LookupError {}

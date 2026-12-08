@@ -66,7 +66,7 @@ import { parseActivityTopics } from "./parsers/topicos.js";
 import { CraUnavailableError } from "./parsers/transcript.js";
 import { displayedTurmaCode } from "./parsers/turma-header.js";
 import { casefold } from "./parsers/common.js";
-import { LookupError, pyRepr, ValueError } from "./python.js";
+import { KeyError, pyRepr, ValueError } from "./python.js";
 
 // ViewState the Turma Virtual pages fall back to when they carry none.
 const TURMA_VIEWSTATE = "j_id2";
@@ -76,7 +76,7 @@ const CURRICULUM_ATTEMPTS = 2;
 const DOCUMENT_ATTEMPTS = 2;
 
 /** A missing mapping key, like Python's `KeyError`; its message is the key's repr. */
-export class KeyError extends LookupError {}
+export { KeyError };
 
 /** Python's `str()` of an optional text. */
 function pyStr(value: string | null | undefined): string {
