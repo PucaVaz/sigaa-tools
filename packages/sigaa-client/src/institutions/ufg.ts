@@ -16,7 +16,7 @@ import { authenticatedPortal, hasLoginForm } from "../parsers/authentication.js"
 import { pyRepr } from "../python.js";
 import { performLogin } from "./auth-session.js";
 import { InstitutionProfile, MenuLabel, type Navigator, urlsplit } from "./base.js";
-import { classMenuPostback, jscookMenuPostback } from "./postbacks.js";
+import { classMenuPostback, jscookMenuPostback } from "../parsers/portal.js";
 import { unconfirmedSlots } from "./ufcg.js";
 
 export const HOST = "https://sigaa.sistemas.ufg.br";
