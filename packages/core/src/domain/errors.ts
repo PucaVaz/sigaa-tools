@@ -128,9 +128,24 @@ function hasNetworkCode(value: unknown): boolean {
   return cause !== undefined && cause !== value && hasNetworkCode(cause);
 }
 
+/**
+ * Base of every transport and HTTP status failure, like `httpx.HTTPError`.
+ * Not a SigaaError: the reference raises httpx's own errors and stages them
+ * as `network` in `error_stage`.
+ */
+export class HTTPError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
+  }
+}
+
 export function errorStage(error: unknown): ErrorStage {
   if (error instanceof SigaaError) {
     return error.stage;
+  }
+  if (error instanceof HTTPError) {
+    return STAGE_NETWORK;
   }
   if (hasNetworkCode(error)) {
     return STAGE_NETWORK;
