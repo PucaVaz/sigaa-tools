@@ -15,8 +15,8 @@ import type {
 } from "../../../core/src/domain/models.js";
 import { type Element, PY_WHITESPACE, parseHtml, pySplit } from "../html/soup.js";
 import { casefold, type Soup } from "./common.js";
-import { ValueError } from "./py-errors.js";
-import { pyRepr } from "./py-repr.js";
+import { ValueError } from "../../../core/src/domain/python.js";
+import { pyRepr } from "../../../core/src/domain/python.js";
 import { urljoin, urlparse } from "./py-url.js";
 
 export { ValueError };

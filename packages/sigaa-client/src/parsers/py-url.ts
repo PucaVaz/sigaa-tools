@@ -6,7 +6,7 @@
  *
  * Not ported: the IPv6 literal validation of bracketed netlocs.
  */
-import { ValueError } from "./py-errors.js";
+import { ValueError } from "../../../core/src/domain/python.js";
 
 const C0_CONTROL_OR_SPACE_RE = /^[\x00-\x20]+/;
 const UNSAFE_URL_CHARACTERS_RE = /[\t\r\n]/g;
