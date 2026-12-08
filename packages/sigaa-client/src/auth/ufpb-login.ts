@@ -22,11 +22,9 @@ import {
   validateInstitutionUrl,
   type InstitutionAuthProfile,
 } from "../institutions/ufpb.js";
-import {
-  altchaWidget,
-  extractViewState,
-  pageFingerprint,
-} from "../parsers/authentication.js";
+import { altchaWidget } from "../parsers/authentication.js";
+import { pageFingerprint } from "../parsers/common.js";
+import { extractViewstate as extractViewState } from "../http/session.js";
 import {
   formFieldValue,
   parseChallenge,

@@ -1,99 +1,148 @@
 /**
- * Pure parsing of SIGAA authentication pages (ALTCHA widget, JSF ViewState,
- * structural privacy-preserving page fingerprints).
+ * Pure parsing of classic authentication pages.
+ * Mirrors sigaa/parsers/authentication.py.
  */
-import { createHash } from "node:crypto";
-
 import { UnrecognizedPageError } from "../../../core/src/domain/errors.js";
+import { urlsplit } from "../institutions/base.js";
+import { casefold, pageFingerprint, toSoup } from "./common.js";
 
+export type FormFields = Record<string, string | string[]>;
+
+export interface LoginForm {
+  readonly action: string;
+  readonly fields: FormFields;
+  readonly username_field: string;
+  readonly password_field: string;
+}
+
+/**
+ * The `<altcha-widget>` guarding a login form.
+ *
+ * `challenge` is the URL the widget fetches its signed challenge from and
+ * `name` the hidden field the solved payload is posted in; the widget
+ * creates that field at runtime, so it is absent from the server HTML.
+ */
 export interface AltchaWidget {
   readonly name: string;
   readonly challenge: string;
 }
 
-const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
-const ALTCHA_TAG_RE = /<altcha-widget\b([^>]*)\/?\s*>/i;
-const ATTR_RE =
-  /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const FORM_TAG_RE = /<form\b([^>]*)>/gi;
-const TABLE_TAG_RE = /<table\b[^>]*>/gi;
-const VIEWSTATE_NAME_FIRST_RE =
-  /name\s*=\s*["']javax\.faces\.ViewState["'][^>]*value\s*=\s*["']([^"']+)["']/i;
-const VIEWSTATE_VALUE_FIRST_RE =
-  /value\s*=\s*["']([^"']+)["'][^>]*name\s*=\s*["']javax\.faces\.ViewState["']/i;
-
-function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
-}
-
-function parseAttributes(raw: string): Map<string, string> {
-  const attrs = new Map<string, string>();
-  ATTR_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = ATTR_RE.exec(raw)) !== null) {
-    const key = match[1].toLowerCase();
-    const val = match[2] ?? match[3] ?? match[4] ?? "";
-    attrs.set(key, decodeHtmlEntities(val));
-  }
-  return attrs;
-}
+const LOGIN_FORM_SELECTOR = 'input[type="password"], form[name="loginForm"]';
+const ACCOUNT_PICKER_SELECTOR = 'select[name*="vinculo"], input[name*="vinculo"], select[name*="Vinculo"]';
+// The classic login form's screen-size fields; a browser fills them in with script.
+const SCREEN_SIZE_FIELDS: ReadonlyArray<readonly [string, string]> = [["width", "1280"], ["height", "800"]];
 
 /**
- * Privacy-preserving structural fingerprint (no cell text, input values,
- * query strings, or cookies participate).
- */
-export function pageFingerprint(html: string): string {
-  const stripped = html.replace(HTML_COMMENT_RE, "");
-  const forms: string[] = [];
-  FORM_TAG_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = FORM_TAG_RE.exec(stripped)) !== null) {
-    const attrs = parseAttributes(match[1]);
-    const id = attrs.get("id") ?? "";
-    const rawAction = attrs.get("action") ?? "";
-    const path = rawAction.split("?")[0].split(";")[0];
-    forms.push(`${id}:${path}`);
-  }
-  forms.sort();
-  const tableMatches = stripped.match(TABLE_TAG_RE);
-  const digest = createHash("sha256")
-    .update(forms.join("\n"))
-    .digest("hex")
-    .slice(0, 16);
-  return `forms=${forms.length},tables=${tableMatches ? tableMatches.length : 0},sig=${digest}`;
-}
-
-/**
- * Extract the `<altcha-widget>` from a login page, or return `null` when none
- * is present. A widget missing its `challenge` attribute is unrecognized
+ * The page's ALTCHA widget, or null when the form carries no captcha.
+ *
+ * A widget without a challenge URL cannot be answered, so it is unrecognized
  * markup rather than the absence of a captcha.
  */
 export function altchaWidget(html: string): AltchaWidget | null {
-  const stripped = html.replace(HTML_COMMENT_RE, "");
-  const tag = ALTCHA_TAG_RE.exec(stripped);
-  if (!tag) {
-    return null;
+  const soup = toSoup(html);
+  const node = soup.selectOne("altcha-widget");
+  if (node === null) return null;
+  if (!node.get("challenge")) {
+    throw new UnrecognizedPageError("altcha widget", pageFingerprint(soup));
   }
-  const attrs = parseAttributes(tag[1]);
-  const challenge = attrs.get("challenge") ?? "";
-  if (!challenge) {
-    throw new UnrecognizedPageError("altcha widget", pageFingerprint(html));
-  }
-  const name = attrs.get("name") || "altcha";
-  return Object.freeze({ name, challenge });
+  return { name: node.get("name") || "altcha", challenge: node.attr("challenge") };
 }
 
-/** Extract `javax.faces.ViewState` from a JSF HTML response. */
-export function extractViewState(html: string, fallback = "j_id1"): string {
-  const stripped = html.replace(HTML_COMMENT_RE, "");
-  const m1 = VIEWSTATE_NAME_FIRST_RE.exec(stripped);
-  if (m1) return decodeHtmlEntities(m1[1]);
-  const m2 = VIEWSTATE_VALUE_FIRST_RE.exec(stripped);
-  if (m2) return decodeHtmlEntities(m2[1]);
-  return fallback;
+function addField(fields: FormFields, name: string, value: string): void {
+  if (!Object.hasOwn(fields, name)) {
+    fields[name] = value;
+    return;
+  }
+  const previous = fields[name];
+  fields[name] = Array.isArray(previous) ? [...previous, value] : [previous, value];
+}
+
+/** Python's `urljoin(base, url)` for the page-relative actions SIGAA renders. */
+export function urljoin(base: string, url: string): string {
+  if (!base) return url;
+  if (!url) return base;
+  try {
+    return new URL(url, base).toString();
+  } catch {
+    return url;
+  }
+}
+
+export function loginAction(html: string, url: string): LoginForm {
+  const soup = toSoup(html);
+  const forms = soup.select("form").filter(form => form.selectOne('input[type="password"][name]') !== null);
+  if (forms.length !== 1) throw new UnrecognizedPageError("login", pageFingerprint(soup));
+  const form = forms[0];
+  const users = form.select('input[type="text"][name], input[type="email"][name]');
+  const passwords = form.select('input[type="password"][name]');
+  if (users.length !== 1 || passwords.length !== 1 || !form.get("action")) {
+    throw new UnrecognizedPageError("login", pageFingerprint(soup));
+  }
+  const fields: FormFields = {};
+  for (const node of form.select('input[type="hidden"][name]')) {
+    addField(fields, node.attr("name"), node.attr("value"));
+  }
+  for (const [name, value] of SCREEN_SIZE_FIELDS) {
+    if (Object.hasOwn(fields, name)) fields[name] = value;
+  }
+  const submits = form.select('input[type="submit"][name]');
+  if (submits.length > 1) throw new UnrecognizedPageError("login", pageFingerprint(soup));
+  if (submits.length === 1) fields[submits[0].attr("name")] = submits[0].attr("value");
+  return {
+    action: urljoin(url, form.attr("action")),
+    fields,
+    username_field: users[0].attr("name"),
+    password_field: passwords[0].attr("name"),
+  };
+}
+
+function unquotePlus(text: string): string {
+  const spaced = text.replace(/\+/g, " ");
+  try {
+    return decodeURIComponent(spaced);
+  } catch {
+    return spaced.replace(/%[0-9a-fA-F]{2}/g, escape => {
+      try {
+        return decodeURIComponent(escape);
+      } catch {
+        return escape;
+      }
+    });
+  }
+}
+
+/** `parse_qs(query).get(name)`: blank values dropped, `+` and escapes decoded. */
+function queryValues(query: string, name: string): string[] {
+  const values: string[] = [];
+  for (const pair of query.split("&")) {
+    if (!pair) continue;
+    const equals = pair.indexOf("=");
+    if (equals === -1) continue;
+    const value = pair.slice(equals + 1);
+    if (!value) continue;
+    if (unquotePlus(pair.slice(0, equals)) === name) values.push(unquotePlus(value));
+  }
+  return values;
+}
+
+export interface PortalEntry {
+  readonly portalEntryUrl: string;
+}
+
+export function authenticatedPortal(html: string, url: string, profile: PortalEntry): boolean {
+  if (urlsplit(String(url)).path.split(";")[0] !== urlsplit(profile.portalEntryUrl).path) return false;
+  const soup = toSoup(html);
+  if (soup.selectOne(LOGIN_FORM_SELECTOR) !== null) return false;
+  return soup.select("a[href]").some(anchor => {
+    const dispatch = queryValues(urlsplit(anchor.attr("href")).query, "dispatch");
+    return dispatch.length === 1 && dispatch[0] === "logOff" && casefold(anchor.getText()).includes("sair");
+  });
+}
+
+export function hasLoginForm(html: string): boolean {
+  return toSoup(html).selectOne(LOGIN_FORM_SELECTOR) !== null;
+}
+
+export function hasAccountPicker(html: string): boolean {
+  return toSoup(html).selectOne(ACCOUNT_PICKER_SELECTOR) !== null;
 }
