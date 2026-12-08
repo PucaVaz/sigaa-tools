@@ -14,3 +14,21 @@ def looks_logged_out(key, text, url=""):
 
 def portal_reached(key, text, url=""):
     return get(key).navigator.portal_reached(text, url)
+
+
+def profile_fields(key):
+    return get(key).profile
+
+
+def validate_url(key, url):
+    return get(key).profile.validate_url(url)
+
+
+def require(key, capability):
+    from sigaa.institutions import Capability
+
+    return get(key).profile.require(Capability(capability))
+
+
+def registry_get(key):
+    return get(key).profile.key
