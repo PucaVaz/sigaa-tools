@@ -31,7 +31,7 @@ import type {
 } from "../../../core/src/domain/models.js";
 import { type Element, parseHtml, pyStrip } from "../html/soup.js";
 import { clean, fold, jsfParams, pageFingerprint, type Soup } from "./common.js";
-import { pyRepr } from "./py-repr.js";
+import { pyRepr } from "../../../core/src/domain/python.js";
 import { pageParser } from "./variants.js";
 
 export const FEATURE = "extension_opportunities";

@@ -30,7 +30,7 @@ import {
 import type { ExtensionParticipation } from "../../../core/src/domain/models.js";
 import { type Element, parseHtml } from "../html/soup.js";
 import { clean, fold, jsfParams, type Soup } from "./common.js";
-import { pyRepr } from "./py-repr.js";
+import { pyRepr } from "../../../core/src/domain/python.js";
 
 export { KIND_AUDIENCE, KIND_EXTENSION_STUDENT, KIND_TEAM_MEMBER };
 
