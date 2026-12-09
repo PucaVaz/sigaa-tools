@@ -2,6 +2,8 @@ import { lstatSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { DEFAULT_INSTITUTION } from "../../core/src/domain/capabilities.js";
 import { MissingCredentialsError } from "../../core/src/domain/errors.js";
+import { pyRepr, ValueError } from "../../core/src/domain/python.js";
+import { USER_AGENT } from "../../core/src/domain/user-agent.js";
 import { defaultDbPath } from "../../storage-sqlite/src/store.js";
 import type { Env, KeyringBackend } from "./keyring.js";
 
@@ -13,7 +15,7 @@ import type { Env, KeyringBackend } from "./keyring.js";
  * ever written to disk in plaintext by this module.
  */
 
-export const USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+export { USER_AGENT };
 
 export const KEYRING_ACTIVE_USERNAME = "__active_username__";
 export const KEYRING_ACTIVE_INSTITUTION = "__active_institution__";
@@ -185,7 +187,7 @@ export function defaultMode(env: Env): string {
   const mode = (env.SIGAA_MODE ?? "").trim().toLowerCase();
   if (!mode) return LOCAL_MODE;
   if (!SERVER_MODES.includes(mode)) {
-    throw new Error(`SIGAA_MODE must be one of: ${SERVER_MODES.join(", ")} (got ${pyRepr(mode)})`);
+    throw new ValueError(`SIGAA_MODE must be one of: ${SERVER_MODES.join(", ")} (got ${pyRepr(mode)})`);
   }
   return mode;
 }
@@ -308,21 +310,4 @@ export class Settings {
     }
     return message;
   }
-}
-
-/** repr() of a str: single quotes unless the text has one and no double quote. */
-function pyRepr(text: string): string {
-  const quote = text.includes("'") && !text.includes("\"") ? "\"" : "'";
-  let body = "";
-  for (const char of text) {
-    const code = char.codePointAt(0) as number;
-    if (char === "\\") body += "\\\\";
-    else if (char === quote) body += `\\${quote}`;
-    else if (char === "\n") body += "\\n";
-    else if (char === "\r") body += "\\r";
-    else if (char === "\t") body += "\\t";
-    else if (code < 0x20 || code === 0x7f) body += `\\x${code.toString(16).padStart(2, "0")}`;
-    else body += char;
-  }
-  return `${quote}${body}${quote}`;
 }

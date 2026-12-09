@@ -10,6 +10,7 @@
  * - errors keep httpx's class names (ReadTimeout, ConnectError, ...) and
  *   extend HTTPError, which `errorStage` stages as `network`.
  */
+import { USER_AGENT } from "../../../core/src/domain/user-agent.js";
 import { Agent as HttpAgent, request as httpRequest, STATUS_CODES, type IncomingMessage } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { brotliDecompressSync, gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
@@ -19,7 +20,7 @@ import { decodeResponseText } from "./charset.js";
 
 export { HTTPError };
 
-export const USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+export { USER_AGENT };
 export const FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
 export const DEFAULT_TIMEOUT_SECONDS = 30;
 // httpx's defaults: at most 20 redirects; connection retries back off 0 s, 0.5 s, 1 s, ...
