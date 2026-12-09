@@ -65,9 +65,14 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | UFPB/UFG portal capability | Offline gate only, no live evidence |
 | UFCG provisional | Capability gates match Python (CLI exit 1 / JSON `unsupported`, MCP `isError`); `whatsnew` stays available as in Python |
 | CPU, Metal, CUDA challenge mechanisms | CPU ported and verified (including Python cross-runtime byte-for-byte parity); Metal native N-API addon ported and live-verified on Apple Silicon; CUDA N-API addon ported with host-compiled kernel verification (live NVIDIA device test pending NVIDIA hardware) |
+| HTTP session | Verified (behavior + Python parity on loopback servers): re-login + single retry on expiry, bounded resends only for GET/navigation postbacks, connect retries, POST form submissions never resent, cp1252 form encoding with refusal of unrepresentable text, downloads with retry-on-auth rules, every hop URL-validated (SSO redirects never followed, sig-arq file host allowed) |
+| Institutions | UFPB/UFG/UFCG profiles, navigators, registry, classic and imported-session logins ported with Python parity on fixtures; live acceptance pending |
+| Parsers | All 20 `sigaa/parsers/*.py` modules ported on a BeautifulSoup-compatible tree (parse5 with implied elements unwrapped to match lxml on every fixture); fixture parity incl. raised errors; `parse_cra_pdf` ported with a zero-dependency PDF reader matching pypdf layout text on synthetic PDFs (real histórico check pending) |
+| SIPAC | Public client + parsers ported (rate limiter, redirects, Retry-After); loopback behavior tests and parser parity; live check pending |
+| SigaaClient | Ported; same results and same request sequence as the Python client against the mock in every tested scenario |
 | SQLite | Writable store ported (schema, additive migrations with pre-migration backup, repository, `sync_run`, `watch_state`); CLI and MCP open it like Python (`--db`, `SIGAA_DB`, XDG default, created on first use). Keyring-selected active institution pending |
 | Watch/unread | Not ported |
-| Mock UFPB HTTP fixture server | Loopback mock HTTP server verified for UFPB login/ALTCHA flow and security guards; full portal/turma simulator pending |
+| Mock UFPB HTTP fixture server | `tests/mock-ufpb/server.ts`: loopback UFPB simulator (logon + ALTCHA verified server-side, portal, turma entry, turma menus, news bodies, events, downloads via file-host redirect, curriculum JSON, matrícula and extension flows) with scenarios (session expiry, dropped connection, HTTP 500, rejected login, empty news, changed markup). The Python reference runs against it unmodified through `tests/support/python-mock-shim/sitecustomize.py`; TS via `tests/support/mock-origin.ts` |
 | Keyring | Not ported |
 | CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command); usage/help text differs. Unported reference commands exit 2 with an explicit not-ported message |
 | Hosted mode | `SIGAA_MODE=hosted` accepted; it withholds only download tools, none ported yet; unknown modes refuse startup |
