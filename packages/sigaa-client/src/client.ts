@@ -26,7 +26,6 @@ import type {
   Turma,
   TurmaGrade,
 } from "../../core/src/domain/models.js";
-import { parseCraPdf } from "./cra.js";
 import {
   ATESTADO_MATRICULA,
   AcademicDocumentError,
@@ -63,7 +62,7 @@ import {
 import { findProfessorAttachment, parseTarefaBody } from "./parsers/tarefa.js";
 import { parseTarefaList } from "./parsers/tarefa-list.js";
 import { parseActivityTopics } from "./parsers/topicos.js";
-import { CraUnavailableError } from "./parsers/transcript.js";
+import { CraUnavailableError, parseCraPdf } from "./parsers/transcript.js";
 import { displayedTurmaCode } from "./parsers/turma-header.js";
 import { casefold } from "./parsers/common.js";
 import { KeyError, pyRepr, ValueError } from "./python.js";
