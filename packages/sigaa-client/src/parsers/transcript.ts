@@ -1,13 +1,15 @@
 /**
  * Extract the official CRA value from an academic transcript.
- * Mirrors the text-level half of sigaa/parsers/transcript.py.
+ * Mirrors sigaa/parsers/transcript.py.
  *
- * Public errors are deliberately static so malformed documents cannot leak
- * transcript text through exception messages. The CRA is returned as
- * Decimal text (Python's `str(Decimal)`).
+ * The PDF entry point keeps the private document in memory and returns only
+ * the CRA. Public errors are deliberately static so malformed documents
+ * cannot leak transcript text or bytes through exception messages. The CRA is
+ * returned as Decimal text (Python's `str(Decimal)`).
  */
 import { ParseError } from "../../../core/src/domain/errors.js";
 import { PY_WHITESPACE, pyStrip } from "../html/soup.js";
+import { PdfDocument, pageLayoutText } from "../pdf/text.js";
 
 /** The transcript is invalid or does not expose an unambiguous CRA. */
 export class TranscriptParseError extends ParseError {}
@@ -32,6 +34,7 @@ const DIGITS_PER_BLOCK = 10;
 // A gap of at least two spaces separates layout-extracted table cells.
 const MIN_CELL_GAP = 2;
 const UNAVAILABLE = "CRA is not available in transcript";
+const PDF_HEADER = "%PDF-";
 
 /** A regex match measured in code points, as Python's string indices are. */
 interface Span {
@@ -94,6 +97,39 @@ function sameNumber(left: DecimalValue, right: DecimalValue): boolean {
   if (isZero(left) || isZero(right)) return isZero(left) && isZero(right);
   const fraction = (value: DecimalValue) => (value.fraction ?? "").replace(/0+$/, "");
   return left.negative === right.negative && left.integer === right.integer && fraction(left) === fraction(right);
+}
+
+function isPdfHeader(content: Uint8Array): boolean {
+  return content.length >= PDF_HEADER.length
+    && Array.from(PDF_HEADER).every((char, index) => content[index] === char.charCodeAt(0));
+}
+
+/**
+ * Return the transcript's official CRA from PDF bytes.
+ *
+ * The PDF is validated and parsed directly from memory. The returned value is
+ * always between `0.00` and `10.00`, inclusive.
+ */
+export function parseCraPdf(content: Uint8Array): string {
+  if (!(content instanceof Uint8Array)) throw new TypeError("transcript PDF content must be bytes");
+  if (!isPdfHeader(content)) throw new TranscriptParseError("transcript content is not a valid PDF");
+
+  const pageText: string[] = [];
+  try {
+    const reader = new PdfDocument(content);
+    if (reader.isEncrypted) throw new TranscriptParseError("encrypted transcripts are not supported");
+    if (reader.pages.length === 0) throw new TranscriptParseError("transcript PDF contains no pages");
+    for (const page of reader.pages) {
+      const text = pageLayoutText(reader, page);
+      if (text) pageText.push(text);
+    }
+  } catch (error) {
+    if (error instanceof TranscriptParseError) throw error;
+    throw new TranscriptParseError("transcript PDF could not be read");
+  }
+
+  if (pageText.length === 0) throw new TranscriptParseError("transcript PDF contains no readable text");
+  return parseCraText(pageText.join("\n"));
 }
 
 /**
