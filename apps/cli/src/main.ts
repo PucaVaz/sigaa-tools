@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { homedir } from "node:os";
-import { Capability, DEFAULT_INSTITUTION, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
+import { Capability, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
 import { UnsupportedFeatureError } from "../../../packages/core/src/domain/errors.js";
 import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
+import { selectKeyring } from "../../../packages/credentials/src/keyring.js";
+import { defaultInstitution } from "../../../packages/credentials/src/settings.js";
 import { help, parseCommandLine, usage, UsageError } from "./args.js";
 import type { CommandSpec, OptionSpec } from "./args.js";
 import * as store from "./store-commands.js";
@@ -56,6 +58,13 @@ function localToday() {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
 }
 
+/** SIGAA_INSTITUTION, else the institution `sigaa login` saved in the keyring, else the default. */
+function activeInstitution(): string {
+  const env = process.env;
+  const platform = process.platform;
+  return defaultInstitution({ env, platform, keyring: selectKeyring({ env, platform }), institutions: institutionCapabilities });
+}
+
 function main(argv: string[]): number {
   const specs = commandSpecs();
   const out = (text: string) => process.stdout.write(text);
@@ -82,10 +91,9 @@ function main(argv: string[]): number {
     return EXIT_FAILURE;
   }
 
-  // Keyring-selected institutions arrive with the credentials adapter.
-  const institution = process.env.SIGAA_INSTITUTION || DEFAULT_INSTITUTION;
+  let institution: string;
   try {
-    institutionCapabilities(institution);
+    institution = activeInstitution();
   } catch (error) {
     err(`${PROGRAM}: ${(error as Error).message}\n`);
     return EXIT_FAILURE;
