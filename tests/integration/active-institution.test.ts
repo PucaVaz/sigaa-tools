@@ -59,12 +59,9 @@ test("a failing keyring falls back to ufpb on both sides", t => {
     const env = { [KEYRING_BACKEND_ENV]: FAIL_BACKEND };
     const reference = run("python", python, homes.python, env, ["classes", "--json"]);
     const candidate = run("typescript", python, homes.typescript, env, ["classes", "--json"]);
-    assert.deepEqual([candidate.status, candidate.stdout], [reference.status, reference.stdout]);
+    assert.deepEqual(candidate, reference);
     assert.ok(existsSync(defaultStore(homes.typescript)));
-    // Python also warns that the saved account is unreadable: TypeScript store
-    // commands do not resolve the account until institution profiles are ported.
     assert.equal(reference.stderr, "Cannot read account from OS keyring (NoKeyringError); check session D-Bus and keyring availability\n");
-    assert.equal(candidate.stderr, "");
   });
 });
 

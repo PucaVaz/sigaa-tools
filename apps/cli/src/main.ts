@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
-import { Capability, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
+import { Capability, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
 import { UnsupportedFeatureError } from "../../../packages/core/src/domain/errors.js";
-import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
+import { openStore } from "../../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
-import { selectKeyring } from "../../../packages/credentials/src/keyring.js";
-import { defaultInstitution } from "../../../packages/credentials/src/settings.js";
+import { cliSettings, configContext, processConfig, uncaughtErrorLine } from "./settings-context.js";
 import { help, parseCommandLine, usage, UsageError } from "./args.js";
 import type { CommandSpec, OptionSpec } from "./args.js";
 import * as store from "./store-commands.js";
@@ -58,13 +56,6 @@ function localToday() {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
 }
 
-/** SIGAA_INSTITUTION, else the institution `sigaa login` saved in the keyring, else the default. */
-function activeInstitution(): string {
-  const env = process.env;
-  const platform = process.platform;
-  return defaultInstitution({ env, platform, keyring: selectKeyring({ env, platform }), institutions: institutionCapabilities });
-}
-
 function main(argv: string[]): number {
   const specs = commandSpecs();
   const out = (text: string) => process.stdout.write(text);
@@ -91,15 +82,14 @@ function main(argv: string[]): number {
     return EXIT_FAILURE;
   }
 
-  let institution: string;
+  let settings;
   try {
-    institution = activeInstitution();
+    settings = cliSettings(configContext(processConfig(err)), parsed.global);
   } catch (error) {
-    err(`${PROGRAM}: ${(error as Error).message}\n`);
+    err(`${uncaughtErrorLine(error)}\n`);
     return EXIT_FAILURE;
   }
-  const dbOverride = parsed.global.db as string | undefined;
-  const dbPath = defaultDbPath(dbOverride ? { SIGAA_DB: dbOverride } : process.env, homedir(), institution);
+  const { institution, dbPath } = settings;
 
   try {
     if (command.capability) requireCapability(institution, command.capability);

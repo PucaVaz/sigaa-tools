@@ -212,7 +212,7 @@ export function defaultSyncSessions(env: Env): number {
   if (raw === undefined) return MAX_SYNC_SESSIONS;
   const count = /^[0-9]+$/.test(raw) ? Number(raw) : Number.NaN;
   if (!(count >= 1 && count <= MAX_SYNC_SESSIONS)) {
-    throw new Error(`${SYNC_SESSIONS_ENV} must be between 1 and ${MAX_SYNC_SESSIONS}`);
+    throw new ValueError(`${SYNC_SESSIONS_ENV} must be between 1 and ${MAX_SYNC_SESSIONS}`);
   }
   return count;
 }
