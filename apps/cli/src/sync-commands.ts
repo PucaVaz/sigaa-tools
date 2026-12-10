@@ -1,13 +1,8 @@
 // `sync` and `watch`: the commands that hit SIGAA. Each mirrors its _cmd_*
 // function in sigaa/cli.py, output and exit codes included.
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { Attendance, Deadline, Material, NewsItem, TurmaGrade } from "../../../packages/core/src/domain/models.js";
 import { setTimeout as delay } from "node:timers/promises";
-import { selectKeyring } from "../../../packages/credentials/src/keyring.js";
-import { Settings } from "../../../packages/credentials/src/settings.js";
 import { PY_WHITESPACE } from "../../../packages/sigaa-client/src/html/soup.js";
-import { getInstitution } from "../../../packages/sigaa-client/src/institutions/registry.js";
 import { sync, type SyncResult, type SyncSettings } from "../../../packages/sigaa-client/src/services/sync.js";
 import {
   classSummaries,
@@ -97,30 +92,6 @@ export function parseInterval(raw: string): number {
     throw new UsageError(`argument --interval: invalid interval '${raw}' (use e.g. 900, 45s, 30m, 1h)`);
   }
   return seconds;
-}
-
-function expandUser(path: string, home: string): string {
-  if (path === "~") return home;
-  if (path.startsWith("~/")) return join(home, path.slice(2));
-  return path;
-}
-
-/** sigaa/cli.py `_settings`: the configured Settings with `--user`/`--db` applied over it. */
-export function liveSettings(global: ParsedValues, err: (text: string) => void): Settings {
-  const env = process.env;
-  const platform = process.platform;
-  const home = homedir();
-  const settings = new Settings({
-    env,
-    platform,
-    home,
-    keyring: selectKeyring({ env, platform }),
-    institutions: key => getInstitution(key).profile,
-    warn: message => err(`${message}\n`),
-  });
-  if (global.user) settings.username = global.user as string;
-  if (global.db) settings.dbPath = expandUser(global.db as string, home);
-  return settings;
 }
 
 function printJson(context: LiveContext, value: unknown): void {
