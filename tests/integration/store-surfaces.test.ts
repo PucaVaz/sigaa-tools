@@ -116,7 +116,7 @@ test("MCP advertises exactly the ported store-backed tools, in reference order",
     const expected = [
       "sigaa_list_classes", "sigaa_list_professors", "sigaa_list_news", "sigaa_get_news_body",
       "sigaa_list_materials", "sigaa_get_schedule", "sigaa_list_grades", "sigaa_get_turma_grades",
-      "sigaa_list_deadlines", "sigaa_export_ics", "sigaa_whats_new",
+      "sigaa_list_deadlines", "sigaa_export_ics", "sigaa_whats_new", "sigaa_sync",
     ];
     assert.deepEqual((await listTools(env)).map(tool => tool.name), expected);
     assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name), expected,
