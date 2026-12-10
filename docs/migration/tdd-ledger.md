@@ -18,3 +18,9 @@
 - SigaaClient + classmates + mock server + mock-origin hook: RED 18/18 client tests vs rejecting stub; classmates parity RED vs stub, unit tests mutation-checked 3/6; registry hook no-op RED; GREEN all, incl. TS-vs-Python client result and request-sequence parity against the mock.
 - `parse_cra_pdf` (`pdf/*`, `parsers/transcript.ts`): RED 38/38 cases differ, 25/26 layouts differ from pypdf; GREEN 4/4 tests (~52 synthetic PDFs: CRA/errors identical, layout text byte-identical to pypdf). Untracked fuzzing (~8,000 random/corrupted PDFs) found 6 gaps on damaged input, fixed with regression cases.
 - Regression at slice end: `SIGAA_REFERENCE_PYTHON=… npm test` 200 tests, 199 pass, 1 skipped (live CUDA); lint and typecheck pass.
+2026-12-11, slice 4 (`migration/09-credentials`).
+- Keyring port (`packages/credentials/src/keyring.ts`): RED 16/16 vs stub; GREEN 16/16 (fake command runner only; real keychain never touched).
+- Settings (`settings.ts`): RED 16/17 (the passing one is a no-op invariant); GREEN 17/17 incl. 51 scenarios identical to `sigaa.config` through a probe. Credentials cases of test_credentials.py: RED 7/7, GREEN 7/7. Active institution from keyring: GREEN 6/6 (subprocess RED not observable on macOS with an empty keyring; covered by Python-vs-TS refusal parity with a test keyring and an in-process fake-runner test).
+- CLI startup with full Settings (`apps/cli/src/settings-context.ts`): RED 4/5, GREEN 5/5 (failing-keyring warning byte-identical).
+- Setup wizard: RED 25/26, GREEN 26/26. `login`: RED 4/5 with old main, GREEN 5/5 incl. Python-vs-TS parity on stdout/stderr/exit and keyring writes against the mock UFPB.
+- Regression at slice end: 282 tests, 281 pass, 1 skipped (live CUDA); lint/typecheck pass.
