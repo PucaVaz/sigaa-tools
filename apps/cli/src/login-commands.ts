@@ -1,13 +1,14 @@
 /**
  * `login` and `init`: sigaa/cli.py `_cmd_login` / `_cmd_init` over the setup wizard.
  */
+import { sync } from "../../../packages/sigaa-client/src/services/sync.js";
 import { SigaaClient } from "../../../packages/sigaa-client/src/client.js";
 import type { Settings } from "../../../packages/credentials/src/settings.js";
 import type { ParsedArgs } from "./args.js";
 import { cliSettings, configContext, uncaughtErrorLine } from "./settings-context.js";
 import type { ProcessConfig } from "./settings-context.js";
 import { KeyboardInterrupt, initCommand, promptLogin, runInit, which } from "./setup-wizard.js";
-import type { InitSyncResult, SyncRunner, WizardDeps } from "./setup-wizard.js";
+import type { SyncRunner, WizardDeps } from "./setup-wizard.js";
 import { processTerminal } from "./terminal.js";
 
 export const SETUP_COMMANDS = ["login", "init"];
@@ -15,12 +16,7 @@ export const SETUP_COMMANDS = ["login", "init"];
 const EXIT_FAILURE = 1;
 const EXIT_INTERRUPTED = 130;
 // Resolved at run time: the sync service is ported separately and may not exist yet.
-const SYNC_MODULE = "../../../packages/sigaa-client/src/services/sync.js";
-
-const runSync: SyncRunner = async settings => {
-  const service = (await import(SYNC_MODULE)) as { sync: (settings: Settings) => Promise<InitSyncResult> };
-  return service.sync(settings);
-};
+const runSync: SyncRunner = settings => sync(settings);
 
 function systemName(platform: string): string {
   if (platform === "darwin") return "Darwin";
