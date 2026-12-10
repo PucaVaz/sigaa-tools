@@ -8,7 +8,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Capability } from "../../packages/core/src/domain/capabilities.js";
 import type { Deadline, NewsItem, Student, Turma } from "../../packages/core/src/domain/models.js";
+import { getInstitution, replaceInstitutionForTesting } from "../../packages/sigaa-client/src/institutions/registry.js";
 import { parseNewsBody, parseNewsList } from "../../packages/sigaa-client/src/parsers/news.js";
 import { parseTarefaList } from "../../packages/sigaa-client/src/parsers/tarefa-list.js";
 import { parseActivityTopics } from "../../packages/sigaa-client/src/parsers/topicos.js";
@@ -137,3 +139,35 @@ export class FakeSigaa {
     return Object.assign(client, this.overrides) as SyncClient;
   };
 }
+
+// --- a partially onboarded institution (tests/test_sync_capabilities.py) -----
+
+const PARTIAL = new Set([Capability.PORTAL, Capability.NEWS, Capability.MATERIALS]);
+const DECLARED_EMPTY_NEWS_PAGE = `<html><body><div class="headerBloco">Notícias</div>
+<div class="hidden"></div><div>Não há notícias cadastradas</div></body></html>`;
+
+/** A client that records calls and fails on any feature the profile does not declare. */
+export function partialClient(calls: string[]): () => SyncClient {
+  return () => new Proxy({
+    async getStudent() { return student(); },
+    async listTurmas() { return [turma("1050315", "SISTEMAS DISTRIBUÍDOS 1")]; },
+    async enterTurma() { calls.push("enter_turma"); return DECLARED_EMPTY_NEWS_PAGE; },
+    async listNews() { calls.push("news"); return []; },
+    async listMaterials() { calls.push("materials"); return []; },
+    async listDeadlines() { calls.push("deadlines"); return []; },
+    close() {},
+  } as Record<string, unknown>, {
+    get(target, name) {
+      if (name in target || typeof name === "symbol" || name === "then") return target[name as string];
+      // Any feature the profile does not declare must never be called.
+      throw new Error(`sync called unsupported ${String(name)}`);
+    },
+  }) as unknown as SyncClient;
+}
+
+/** Swap UFG's profile for one that declares only `PARTIAL`; returns the restore function. */
+export function installPartialInstitution(): () => void {
+  const provider = getInstitution("ufg");
+  return replaceInstitutionForTesting("ufg", { profile: provider.profile.replace({ capabilities: PARTIAL }), navigator: provider.navigator });
+}
+
