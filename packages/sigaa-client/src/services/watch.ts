@@ -16,6 +16,7 @@
 import { pythonJsonDumps } from "../../../storage-sqlite/src/python-json.js";
 import { SqliteRepository } from "../../../storage-sqlite/src/repository.js";
 import { openStore } from "../../../storage-sqlite/src/store.js";
+import { PY_WHITESPACE } from "../html/soup.js";
 import { sync, type SyncResult, type SyncSettings } from "./sync.js";
 
 export const EVENT_NEWS = "news";
@@ -38,9 +39,8 @@ const DEFAULT_ERROR_MESSAGE = "sync failed";
 
 // Emission order: what a student must act on first.
 const TYPE_ORDER: readonly string[] = [EVENT_NEWS, EVENT_DEADLINE, EVENT_ATTENDANCE, EVENT_GRADE, EVENT_MATERIAL];
-// Python's `\s` (str.isspace), which differs from JavaScript's: it includes
-// U+001C..U+001F and U+0085 and excludes U+FEFF.
-const PY_WHITESPACE = "\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+// Python's `\s` is str.isspace(), not JavaScript's `\s` (U+001C..U+001F and
+// U+0085 in, U+FEFF out).
 const URL_RE = new RegExp(`https?://[^${PY_WHITESPACE})<>"']+`, "u");
 
 /** One watcher event: plain JSON in the reference's key order. */
