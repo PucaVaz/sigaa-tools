@@ -102,9 +102,9 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
     const download = run("materials", "--download", "990001");
     assert.equal(download.status, 1);
     assert.match(download.stderr, /not available/);
-    const sync = run("sync");
-    assert.equal(sync.status, 2);
-    assert.match(sync.stderr, /not ported/);
+    const onboard = run("onboard");
+    assert.equal(onboard.status, 2);
+    assert.match(onboard.stderr, /not ported/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
