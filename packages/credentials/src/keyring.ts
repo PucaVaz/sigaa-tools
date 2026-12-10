@@ -211,6 +211,7 @@ function platformKeyring(platform: string, runner: CommandRunner, env: Env): Key
  * PYTHON_KEYRING_BACKEND when set (even empty), else the platform's.
  */
 export function selectKeyring({ env, platform, runner = nodeCommandRunner }: KeyringSelection): KeyringBackend {
+  if (backendForTesting !== null) return backendForTesting;
   const name = env[KEYRING_BACKEND_ENV];
   if (name === undefined) return platformKeyring(platform, runner, env);
   if (name === NULL_BACKEND) return new NullKeyring();
@@ -218,6 +219,21 @@ export function selectKeyring({ env, platform, runner = nodeCommandRunner }: Key
   if (name === MACOS_BACKEND && platform === "darwin") return new MacOSKeyring(runner);
   if (name === SECRET_SERVICE_BACKEND && platform === "linux") return new SecretServiceKeyring(runner, env);
   return new UnavailableKeyring(name);
+}
+
+let backendForTesting: KeyringBackend | null = null;
+
+/**
+ * Test-only: every selectKeyring call returns `backend` until the returned
+ * restore runs, so a CLI subprocess can be pointed at a scratch keyring the
+ * way the reference's tests name one in PYTHON_KEYRING_BACKEND.
+ */
+export function replaceKeyringForTesting(backend: KeyringBackend): () => void {
+  const previous = backendForTesting;
+  backendForTesting = backend;
+  return () => {
+    backendForTesting = previous;
+  };
 }
 
 /** Runs a command synchronously; never logs its input or output. */
