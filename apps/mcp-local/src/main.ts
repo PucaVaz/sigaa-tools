@@ -6,8 +6,10 @@ import { institutionCapabilities } from "../../../packages/core/src/domain/capab
 import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
 import { registerStoreTools } from "../../../packages/mcp/src/store-tools.js";
+import { registerSyncTool } from "../../../packages/mcp/src/sync-tool.js";
+import { getInstitution } from "../../../packages/sigaa-client/src/institutions/registry.js";
 import { selectKeyring } from "../../../packages/credentials/src/keyring.js";
-import { defaultInstitution, defaultMode } from "../../../packages/credentials/src/settings.js";
+import { defaultInstitution, defaultMode, Settings } from "../../../packages/credentials/src/settings.js";
 
 const SERVER_VERSION = "0.0.0";
 
@@ -31,6 +33,19 @@ async function main(): Promise<void> {
     institution,
     openRepository: () => new SqliteRepository(openStore(dbPath)),
     today: localToday,
+  });
+  // Registered last, like the reference's sigaa_sync.
+  registerSyncTool(server, {
+    institution,
+    settings: () => new Settings({
+      env,
+      platform,
+      home: homedir(),
+      keyring: selectKeyring({ env, platform }),
+      institutions: key => getInstitution(key).profile,
+      warn: message => console.error(message),
+    }),
+    openRepository: () => new SqliteRepository(openStore(dbPath)),
   });
   await server.connect(new StdioServerTransport());
 }

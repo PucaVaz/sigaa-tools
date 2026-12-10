@@ -169,7 +169,7 @@ function assessments(grade: TurmaGrade) {
   return grade.assessments.map(({ unit, label, grade: value }) => ({ unit, label, grade: value }));
 }
 
-function gradeUpdate(repo: Repository, grade: TurmaGrade) {
+export function gradeUpdate(repo: Repository, grade: TurmaGrade) {
   const turma = repo.getTurma(grade.id_turma);
   return {
     class_id: grade.id_turma, code: turma ? turma.code : null, name: turma ? turma.name : null,
@@ -177,7 +177,7 @@ function gradeUpdate(repo: Repository, grade: TurmaGrade) {
   };
 }
 
-function attendanceUpdate(repo: Repository, item: Attendance) {
+export function attendanceUpdate(repo: Repository, item: Attendance) {
   const turma = repo.getTurma(item.id_turma);
   const last = item.records[item.records.length - 1];
   return {
