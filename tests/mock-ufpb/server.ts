@@ -149,6 +149,8 @@ export interface MockUfpbOptions {
   pages?: Partial<MockPages>;
   turmas?: readonly MockTurma[];
   altchaCost?: number;
+  /** Serve these bytes as the Histórico acadêmico instead of the synthetic placeholder. */
+  historicoPdf?: Buffer;
   /** Listen on this port (default: any free one), so separate runs can share an origin. */
   port?: number;
 }
@@ -417,7 +419,11 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     switch (label) {
       case "Minhas Notas": return htmlReply(readFixture(pages.grades));
       case "Realizar Matrícula": return htmlReply(matriculaInstructionsPage());
-      case "Histórico acadêmico": return pdfReply("historico");
+      case "Histórico acadêmico":
+        if (options.historicoPdf !== undefined) {
+          return { status: 200, headers: { "Content-Type": "application/pdf" }, body: options.historicoPdf };
+        }
+        return pdfReply("historico");
       case "Declaração de vínculo": return pdfReply("declaracao");
       case "Atestado de matrícula": return htmlReply(readFixture(pages.atestado));
       case "Certificados e Declarações": return htmlReply(readFixture(pages.extensionDocs));

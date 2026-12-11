@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
 import { type MockUfpbOptions, requestTo, startMockUfpb } from "../mock-ufpb/server.js";
 import { referencePython } from "../support/reference-python.js";
+import { syntheticTextPdf } from "../support/synthetic-pdf.js";
 import {
   callTool,
   type CallOutcome,
@@ -232,6 +233,13 @@ test("failures match the reference: no password, rejected login, dead network, u
   await assertMcpParity(t, {
     mock: { faults: [{ match: requestTo("POST", "/sigaa/ava/index.jsf"), kind: "500", times: 1000 }] },
     calls: everyLive.slice(0, 6),
+  });
+});
+
+test("a transcript that reports a CRA answers like the reference", async t => {
+  await assertMcpParity(t, {
+    mock: { historicoPdf: syntheticTextPdf(["HISTORICO ACADEMICO", "CRA: 8.0"]) },
+    calls: [call("sigaa_get_cra"), call("sigaa_get_curriculum"), call("sigaa_get_curriculum", { include_cra: false })],
   });
 });
 
