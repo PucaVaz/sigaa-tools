@@ -30,6 +30,7 @@ interface SeenRequest {
   method: string;
   path: string;
   body: string;
+  cookie?: string;
 }
 
 interface Reply {
@@ -46,7 +47,9 @@ async function withServer<T>(handler: Handler, run: (origin: string, seen: SeenR
     const chunks: Buffer[] = [];
     req.on("data", chunk => chunks.push(chunk));
     req.on("end", () => {
-      const request = { method: req.method ?? "", path: req.url ?? "", body: Buffer.concat(chunks).toString("utf8") };
+      const request = {
+        method: req.method ?? "", path: req.url ?? "", body: Buffer.concat(chunks).toString("utf8"), cookie: req.headers.cookie,
+      };
       seen.push(request);
       const reply = handler(request);
       res.writeHead(reply.status ?? 200, { "content-type": "text/html; charset=utf-8", ...reply.headers });
@@ -101,6 +104,21 @@ test("replays the public GET-POST-GET flow without credentials", async () => {
     assert.equal(data.schema_version, 1);
     assert.equal(data.source, "sipac_ufpb_public_portal");
     assert.equal(data.documents[0].kind, "OFÍCIO");
+  });
+});
+
+test("sends the session cookie from the search form back with the POST, like httpx.Client", async () => {
+  // SIPAC ties the JSF ViewState to JSESSIONID: a POST without it is rejected.
+  await withServer(request => {
+    const reply = lookupFlow(request);
+    if (request.method === "GET" && request.path.includes("consulta_processo")) {
+      return { ...reply, headers: { "set-cookie": "JSESSIONID=mock-session; Path=/; Secure; HttpOnly" } };
+    }
+    return reply;
+  }, async (origin, seen) => {
+    await client(origin).getPublicProcess(NUMBER);
+
+    assert.deepStrictEqual(seen.map(request => request.cookie), [undefined, "JSESSIONID=mock-session", "JSESSIONID=mock-session"]);
   });
 });
 
