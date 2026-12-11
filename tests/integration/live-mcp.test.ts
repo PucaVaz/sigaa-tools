@@ -37,8 +37,6 @@ const REMOTE_NEWS = "90000001";
 const OPPORTUNITY = "14225";
 const PROCESS_NUMBER = "23074.000001/2099-10";
 const USERNAME = "aluno.teste";
-// The tool sigaa_sync is ported separately; until it lands the TypeScript list lacks exactly it.
-const SYNC_TOOL = "sigaa_sync";
 
 function seed(repo: SqliteRepository): void {
   repo.upsertTurma({ id_turma: SD, name: "SISTEMAS DISTRIBUÍDOS", code: "DSCO00022", room: "CI 103", schedule_raw: "35M45", semester: "2026.1" });
@@ -299,9 +297,7 @@ test("tools/list and resource templates equal the reference's, in order, local a
   for (const mode of [undefined, "hosted"]) {
     const reference = await listings("python", python, mode);
     const candidate = await listings("typescript", python, mode);
-    const candidateNames = new Set(candidate.tools.map(tool => tool.name));
-    const expected = reference.tools.filter(tool => tool.name !== SYNC_TOOL || candidateNames.has(SYNC_TOOL));
-    assert.deepStrictEqual(candidate.tools, expected, `tools/list (${mode ?? "local"})`);
+    assert.deepStrictEqual(candidate.tools, reference.tools, `tools/list (${mode ?? "local"})`);
     assert.deepStrictEqual(candidate.templates, reference.templates, `resource templates (${mode ?? "local"})`);
   }
 });
