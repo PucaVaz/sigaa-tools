@@ -24,3 +24,8 @@
 - CLI startup with full Settings (`apps/cli/src/settings-context.ts`): RED 4/5, GREEN 5/5 (failing-keyring warning byte-identical).
 - Setup wizard: RED 25/26, GREEN 26/26. `login`: RED 4/5 with old main, GREEN 5/5 incl. Python-vs-TS parity on stdout/stderr/exit and keyring writes against the mock UFPB.
 - Regression at slice end: 282 tests, 281 pass, 1 skipped (live CUDA); lint/typecheck pass.
+2026-12-11, slice 5 (`migration/10-sync-watch`).
+- Sync service (`services/sync.ts`): RED 31/33 vs stub, GREEN 33/33. Watch (`services/watch.ts`): RED 28/30, GREEN 30/30. CLI sync/watch (`apps/cli/src/sync-commands.ts`): RED 31/31, GREEN 31/31. `sigaa_sync` tool: RED 4/4, GREEN 4/4.
+- Python-vs-TS parity on the mock UFPB (`tests/integration/sync-watch.test.ts`, 19 scenarios): test written after the implementation; RED observed by restoring the pre-slice CLI/MCP entry points (18/19 fail), GREEN 19/19.
+- Merge: CLI startup unified (sync/watch use the slice-4 Settings builder; settings errors print the traceback's last line like other commands); `init` calls the ported sync.
+- Regression at slice end: 399 tests, 398 pass, 1 skipped (live CUDA); lint/typecheck pass.
