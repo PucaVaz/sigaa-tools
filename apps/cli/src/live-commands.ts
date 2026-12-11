@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cliSettings, configContext, processConfig } from "./settings-context.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Capability, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
@@ -32,7 +33,6 @@ import { STATUS_REGISTERED, STATUS_UNCONFIRMED } from "../../../packages/sigaa-c
 import { CraUnavailableError } from "../../../packages/sigaa-client/src/parsers/transcript.js";
 import { findClassmates, searchComplete, searchToDict } from "../../../packages/sigaa-client/src/services/classmates.js";
 import type { ClassmateSearch } from "../../../packages/sigaa-client/src/services/classmates.js";
-import { nodeConfigContext } from "../../../packages/sigaa-client/src/settings-context.js";
 import { createSipacClient } from "../../../packages/sigaa-client/src/sipac-factory.js";
 import { publicProcessSearchToDict, publicProcessToDict, SipacProcessNotFound } from "../../../packages/sigaa-client/src/sipac.js";
 import { curriculumWithFloats } from "../../../packages/mcp/src/live-tools.js";
@@ -828,11 +828,8 @@ export const LIVE_COMMANDS: LiveCommand[] = [
 const SUBCOMMAND_HANDLERS: Record<string, LiveHandler> = { "sipac process": sipacProcess, "sipac search": sipacSearch };
 
 /** `_settings(args, institution)`: Settings() with the --user and --db overrides. */
-export function cliSettings(global: ParsedValues): Settings {
-  const settings = new Settings(nodeConfigContext());
-  if (global.user) settings.username = global.user as string;
-  if (global.db) settings.dbPath = expandUser(global.db as string);
-  return settings;
+function settingsFor(global: ParsedValues, io: LiveIo): Settings {
+  return cliSettings(configContext(processConfig(io.err)), global);
 }
 
 function activeInstitution(): string {
@@ -853,7 +850,7 @@ export async function runLiveCommand(command: LiveCommand, parsed: ParsedArgs, i
     if (!parsed.subcommand) return null;
     run = SUBCOMMAND_HANDLERS[`${command.spec.name} ${parsed.subcommand}`];
   }
-  const settings = command.publicWithoutSettings ? null : cliSettings(parsed.global);
+  const settings = command.publicWithoutSettings ? null : settingsFor(parsed.global, io);
   const context: LiveContext = { ...io, values: parsed.values, settings };
   try {
     if (command.capability !== null) requireCapability(settings ? settings.institution : activeInstitution(), command.capability);
@@ -868,5 +865,5 @@ export async function runLiveCommand(command: LiveCommand, parsed: ParsedArgs, i
 
 /** `materials --download/--download-all`, which the reference serves from the materials command. */
 export async function runMaterialsDownload(parsed: ParsedArgs, io: LiveIo): Promise<number> {
-  return downloadMaterials({ ...io, values: parsed.values, settings: cliSettings(parsed.global) });
+  return downloadMaterials({ ...io, values: parsed.values, settings: settingsFor(parsed.global, io) });
 }
