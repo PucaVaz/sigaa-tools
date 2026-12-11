@@ -45,32 +45,44 @@ function secret(): string {
   return randomBytes(16).toString("base64url");
 }
 
+interface LoginCommand {
+  command: string;
+  argv: string[];
+  env: Record<string, string>;
+}
+
+/** The side's `login` invocation against the mock, writing only to `keyringFile`. */
+function loginCommand(side: Side, python: string, mock: MockUfpb, home: string, keyringFile: string, args: string[]): LoginCommand {
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    [ORIGIN_ENV]: mock.origin,
+    [KEYRING_FILE_ENV]: keyringFile,
+    SIGAA_ALTCHA_BACKEND: "cpu",
+    TZ: "America/Fortaleza",
+  };
+  const [command, prefix] = side === "python"
+    ? [python, ["-m", "sigaa.cli"]]
+    : [process.execPath, ["--import", resolve("dist/tests/support/mock-origin.js"), "--import", resolve("dist/tests/support/file-keyring.js"), resolve("dist/apps/cli/src/main.js")]];
+  if (side === "python") {
+    Object.assign(env, {
+      PYTHONPATH: [resolve("tests/support/python-mock-shim"), resolve(".")].join(":"),
+      PYTHON_KEYRING_BACKEND: "tests.support.file_keyring.Keyring",
+      PYTHONIOENCODING: "utf-8",
+    });
+  } else {
+    // If the scratch keyring hook failed to load, writes vanish instead of reaching the OS keyring.
+    env.PYTHON_KEYRING_BACKEND = NULL_BACKEND;
+  }
+  return { command, argv: [...prefix, ...args, "login"], env };
+}
+
 async function runLogin(side: Side, python: string, mock: MockUfpb, stdin: string, args: string[] = []): Promise<Outcome> {
   const home = mkdtempSync(join(tmpdir(), `sigaa-login-${side}-`));
   const keyringFile = join(home, "keyring.json");
   try {
-    const env: Record<string, string> = {
-      PATH: process.env.PATH ?? "",
-      HOME: home,
-      [ORIGIN_ENV]: mock.origin,
-      [KEYRING_FILE_ENV]: keyringFile,
-      SIGAA_ALTCHA_BACKEND: "cpu",
-      TZ: "America/Fortaleza",
-    };
-    const [command, prefix] = side === "python"
-      ? [python, ["-m", "sigaa.cli"]]
-      : [process.execPath, ["--import", resolve("dist/tests/support/mock-origin.js"), "--import", resolve("dist/tests/support/file-keyring.js"), resolve("dist/apps/cli/src/main.js")]];
-    if (side === "python") {
-      Object.assign(env, {
-        PYTHONPATH: [resolve("tests/support/python-mock-shim"), resolve(".")].join(":"),
-        PYTHON_KEYRING_BACKEND: "tests.support.file_keyring.Keyring",
-        PYTHONIOENCODING: "utf-8",
-      });
-    } else {
-      // If the scratch keyring hook failed to load, writes vanish instead of reaching the OS keyring.
-      env.PYTHON_KEYRING_BACKEND = NULL_BACKEND;
-    }
-    const child = spawn(command, [...prefix, ...args, "login"], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    const { command, argv, env } = loginCommand(side, python, mock, home, keyringFile, args);
+    const child = spawn(command, argv, { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
@@ -176,6 +188,51 @@ test("login with no input ends like an EOF at the first prompt", async t => {
   if (result === null) return;
   assert.equal(result.reference.status, 1);
   assert.equal(result.reference.stderr, "EOFError: EOF when reading a line\n");
+});
+
+interface TerminalOutcome {
+  status: number;
+  transcript: string;
+}
+
+/** `login` on a pseudo-terminal, each answer typed the moment its prompt appears. */
+async function runLoginInTerminal(side: Side, python: string, mock: MockUfpb, answers: [string, string][]): Promise<TerminalOutcome> {
+  const home = mkdtempSync(join(tmpdir(), `sigaa-login-tty-${side}-`));
+  try {
+    const { command, argv, env } = loginCommand(side, python, mock, home, join(home, "keyring.json"), []);
+    const driver = spawn(python, [resolve("tests/support/pty_drive.py")], { stdio: ["pipe", "pipe", "inherit"] });
+    const output: Buffer[] = [];
+    driver.stdout.on("data", (chunk: Buffer) => output.push(chunk));
+    driver.stdin.end(JSON.stringify({ argv: [command, ...argv], env, answers }));
+    await new Promise<void>((done, fail) => {
+      driver.on("error", fail);
+      driver.on("close", code => (code === 0 ? done() : fail(new Error(`pty driver exited ${code}`))));
+    });
+    return JSON.parse(Buffer.concat(output).toString("utf8")) as TerminalOutcome;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+test("on a terminal, a password typed right after its prompt is never echoed", async t => {
+  const python = referencePython();
+  if (python === null) {
+    t.skip("no Python reference interpreter configured");
+    return;
+  }
+  const password = secret();
+  const outcomes = {} as Record<Side, TerminalOutcome>;
+  for (const side of ["python", "typescript"] as const) {
+    const mock = await startMockUfpb({ password });
+    try {
+      outcomes[side] = await runLoginInTerminal(side, python, mock, [["username: ", USERNAME], ["password: ", password]]);
+    } finally {
+      await mock.close();
+    }
+  }
+  assert.equal(outcomes.typescript.status, 0);
+  assert.ok(!outcomes.typescript.transcript.includes(password), "the password was echoed to the terminal");
+  assert.deepEqual(outcomes.typescript, outcomes.python);
 });
 
 test("the verification login uses the real SigaaClient against the mock", async () => {
