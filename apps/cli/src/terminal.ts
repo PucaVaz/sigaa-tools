@@ -104,11 +104,16 @@ export function processTerminal(out: (text: string) => void, err: (text: string)
   const stdin = process.stdin;
   const reader = new StdinReader(stdin);
 
-  async function hiddenLine(): Promise<string> {
+  /**
+   * Echo goes off before `showPrompt` runs, as in getpass.unix_getpass, so a
+   * password typed or pasted the moment the prompt appears is never shown.
+   */
+  async function hiddenLine(showPrompt: () => void): Promise<string> {
     const tty = stdin as ReadStream;
     tty.setRawMode(true);
     let typed = "";
     try {
+      showPrompt();
       for (;;) {
         const character = await reader.readCharacter();
         if (character === null) throw new EOFError();
@@ -148,8 +153,7 @@ export function processTerminal(out: (text: string) => void, err: (text: string)
         return line;
       }
       try {
-        writeSync(terminal, prompt);
-        const typed = await hiddenLine();
+        const typed = await hiddenLine(() => writeSync(terminal, prompt));
         writeSync(terminal, "\n");
         return typed;
       } finally {
