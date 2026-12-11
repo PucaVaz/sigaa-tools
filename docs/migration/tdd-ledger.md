@@ -29,3 +29,9 @@
 - Python-vs-TS parity on the mock UFPB (`tests/integration/sync-watch.test.ts`, 19 scenarios): test written after the implementation; RED observed by restoring the pre-slice CLI/MCP entry points (18/19 fail), GREEN 19/19.
 - Merge: CLI startup unified (sync/watch use the slice-4 Settings builder; settings errors print the traceback's last line like other commands); `init` calls the ported sync.
 - Regression at slice end: 399 tests, 398 pass, 1 skipped (live CUDA); lint/typecheck pass.
+2026-12-11, slice 6 (`migration/11-live-commands`).
+- MCP live/download tools + live news body + reference tool list (`packages/mcp/src/{tool-registry,live-tools,context}.ts`): RED 6/6 with live tools stubbed; GREEN 7/7 (incl. a CRA scenario), tools/list byte-equal to Python in local and hosted mode.
+- Networked CLI commands + material downloads (`apps/cli/src/live-commands.ts`): RED 8/8 against the pre-slice main (commands not ported); GREEN 8/8 parity cases (rejected login, dead network, HTTP 500, changed markup, ufg/ufcg, usage errors).
+- Onboard probe/report over captures: RED 1/1 with handler stubbed; GREEN 2/2.
+- Merge: `sigaa_sync` converted to a ToolSpec in the shared registry (exact pydantic schema); the tool-list tolerance for it removed and the full list compared with Python (GREEN 7/7).
+- Regression at slice end: 416 tests, 415 pass, 1 skipped (live CUDA); lint/typecheck pass.

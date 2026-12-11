@@ -9,54 +9,55 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | CLI | `sync` | Verified: stdout/stderr/exit, request sequence, login count and resulting store identical to Python against the mock UFPB (baseline, no changes, new items, `--bodies`, rejected login, dropped connection/HTTP 500 with POSTs not resent, changed markup -> parse failure, empty panel with notice, expiry mid-sync, parallel sessions); live UFPB check pending |
 | CLI | `classes` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
 | CLI | `grades` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--class` breakdown) |
-| CLI | `curriculum` | Pending |
-| CLI | `cra` | Pending |
-| CLI | `extensao` | Pending |
-| CLI | `selecao-extensao` | Pending |
-| CLI | `sipac` | Pending |
-| CLI | `process` | Pending |
-| CLI | `search` | Pending |
+| CLI | `curriculum` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `cra` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `extensao` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `selecao-extensao` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `sipac` | Verified against a loopback SIPAC (Python via a test-only SIPAC shim, TS via `transportOrigin`); live check pending |
+| CLI | `process` | `sipac process`: verified as above |
+| CLI | `search` | `sipac search`: verified as above |
 | CLI | `deadlines` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
 | CLI | `ics` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores; `--out` file write tested |
-| CLI | `matricula` | Pending |
-| CLI | `historico` | Pending |
-| CLI | `declaracao-vinculo` | Pending |
-| CLI | `atestado-matricula` | Pending |
+| CLI | `matricula` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `historico` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `declaracao-vinculo` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `atestado-matricula` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
 | CLI | `news` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--mark-seen`) |
-| CLI | `materials` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores; `--download`/`--download-all` fail explicitly (exit 1) until downloads are ported |
-| CLI | `attendance` | Pending |
-| CLI | `plan` | Pending |
-| CLI | `classmates` | Pending |
+| CLI | `materials` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores; `--download`/`--download-all` verified against the mock (file names, bytes, mode 600) |
+| CLI | `attendance` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `plan` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
+| CLI | `classmates` | Verified against the mock (stdout/stderr/exit, written files and store compared with Python through the shim); live check pending |
 | CLI | `whatsnew` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--mark-seen`, stale-sync warning) |
+| CLI | `onboard` | Partial: `probe --from` and `report --from` over local captures verified against Python; `login-probe`, `capture`, `init` (scaffolds a Python provider), `check` (runs the Python test gate) and live `probe` not ported |
 | CLI | `watch` | Verified: `--once --json/--jsonl --bodies --fail-on-error` NDJSON byte-identical to Python on the mock scenarios (only `detected_at`/clock stamps normalized); closing `sync` event `changes|no_changes|failed|baseline`; staged `error` events; `watch_state` independent of `is_new`. SIGINT during `sync` uses Node's default handling (no "setup cancelled" line) |
 | MCP | `sigaa_list_classes` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_list_professors` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_list_news` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_get_news_body` | Partial: cached body and not-found verified vs Python; live fetch of an uncached body returns an explicit not-available message until the HTTP client is ported |
+| MCP | `sigaa_get_news_body` | Verified: cached body, not-found, and live fetch + cache of an uncached body identical to Python against the mock |
 | MCP | `sigaa_list_materials` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_download_material` | Pending |
+| MCP | `sigaa_download_material` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
 | MCP | `sigaa_get_schedule` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_list_grades` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_get_cra` | Pending |
-| MCP | `sigaa_get_curriculum` | Pending |
-| MCP | `sigaa_list_extension_participations` | Pending |
-| MCP | `sigaa_search_extension_opportunities` | Pending |
-| MCP | `sigaa_apply_extension_selection` | Excluded from current read-only slice; no university writes |
-| MCP | `sipac_get_public_process` | Pending |
-| MCP | `sipac_search_public_processes` | Pending |
+| MCP | `sigaa_get_cra` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_get_curriculum` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_list_extension_participations` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_search_extension_opportunities` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_apply_extension_selection` | Ported; verified only against the mock (never run against SIGAA: it writes) |
+| MCP | `sipac_get_public_process` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sipac_search_public_processes` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
 | MCP | `sigaa_get_turma_grades` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_get_attendance` | Pending |
-| MCP | `sigaa_get_course_plan` | Pending |
-| MCP | `sigaa_find_classmate` | Pending |
+| MCP | `sigaa_get_attendance` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_get_course_plan` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_find_classmate` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
 | MCP | `sigaa_list_deadlines` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_get_tarefa_body` | Pending |
-| MCP | `sigaa_download_tarefa_anexo` | Pending |
+| MCP | `sigaa_get_tarefa_body` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_download_tarefa_anexo` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
 | MCP | `sigaa_export_ics` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_whats_new` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
-| MCP | `sigaa_download_historico` | Pending |
-| MCP | `sigaa_download_declaracao_vinculo` | Pending |
-| MCP | `sigaa_download_atestado_matricula` | Pending |
-| MCP | `sigaa_matricula_open_turmas` | Pending |
+| MCP | `sigaa_download_historico` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_download_declaracao_vinculo` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_download_atestado_matricula` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
+| MCP | `sigaa_matricula_open_turmas` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live check pending |
 | MCP | `sigaa_sync` | Verified: response identical to Python on the mock; input schema emitted by zod (no pydantic `title`/`default`), as for the other tools |
 
 
@@ -74,6 +75,6 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | Watch/unread | Ported: deterministic watcher over `watch_state`, separate from `is_new` (Python parity on the mock) |
 | Mock UFPB HTTP fixture server | `tests/mock-ufpb/server.ts`: loopback UFPB simulator (logon + ALTCHA verified server-side, portal, turma entry, turma menus, news bodies, events, downloads via file-host redirect, curriculum JSON, matrícula and extension flows) with scenarios (session expiry, dropped connection, HTTP 500, rejected login, empty news, changed markup). The Python reference runs against it unmodified through `tests/support/python-mock-shim/sitecustomize.py`; TS via `tests/support/mock-origin.ts` |
 | Keyring | `packages/credentials`: python-keyring compatible adapters (macOS `security`, Linux `secret-tool` with python-keyring's SecretService attributes, null/fail; `PYTHON_KEYRING_BACKEND` honored for null/fail); Settings resolution identical to `sigaa.config` on 51 probed scenarios; active institution and account read from the keyring in CLI and MCP; startup warnings byte-identical. Not ported: keyringrc.cfg, kwallet, Windows (behaves like the fail backend). Real keychain/Secret Service interop needs a live check |
-| CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command); usage/help text differs. Unported reference commands exit 2 with an explicit not-ported message |
-| Hosted mode | `SIGAA_MODE=hosted` accepted; it withholds only download tools, none ported yet; unknown modes refuse startup |
+| CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command, missing required, mutually exclusive); usage/help text differs. Uncaught errors print the last traceback line only. `onboard login-probe/capture/init/check` and `onboard probe` without `--from` exit 2 with an explicit not-ported message |
+| Hosted mode | Verified: `tools/list` (names, order, pydantic-identical schemas) equals Python's in local and hosted mode; hosted withholds exactly the five disk-writing tools; unknown modes refuse startup. Settings/institution re-resolved per tool call like Python |
 | Local package | Alternate names installed under disposable prefix only |
