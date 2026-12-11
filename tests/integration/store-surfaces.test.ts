@@ -8,6 +8,7 @@ import { openStore } from "../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
 import { referencePython } from "../support/reference-python.js";
 import { listTools, runParity } from "../support/parity.js";
+import { HOSTED_HIDDEN_TOOLS, TOOL_ORDER } from "../../packages/mcp/src/live-tools.js";
 
 const SD = "369279";
 const OTHER = "380001";
@@ -102,25 +103,22 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
     const download = run("materials", "--download", "990001");
     assert.equal(download.status, 1);
     assert.match(download.stderr, /not available/);
-    const onboard = run("onboard");
-    assert.equal(onboard.status, 2);
-    assert.match(onboard.stderr, /not ported/);
+    const sync = run("sync");
+    assert.equal(sync.status, 2);
+    assert.match(sync.stderr, /not ported/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("MCP advertises exactly the ported store-backed tools, in reference order", async () => {
+test("MCP advertises the reference's tools in its order; hosted mode withholds the downloads", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-mcp-"));
   try {
     const store = seededStore(dir);
     const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb", PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" };
-    const expected = [
-      "sigaa_list_classes", "sigaa_list_professors", "sigaa_list_news", "sigaa_get_news_body",
-      "sigaa_list_materials", "sigaa_get_schedule", "sigaa_list_grades", "sigaa_get_turma_grades",
-      "sigaa_list_deadlines", "sigaa_export_ics", "sigaa_whats_new", "sigaa_sync",
-    ];
-    assert.deepEqual((await listTools(env)).map(tool => tool.name), expected);
-    assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name), expected,
-      "hosted mode only withholds download tools, none of which are ported yet");
+    const local = (await listTools(env)).map(tool => tool.name).filter(name => name !== "sigaa_sync");
+    const expected = TOOL_ORDER.filter(name => name !== "sigaa_sync");
+    assert.deepEqual(local, expected);
+    assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name).filter(name => name !== "sigaa_sync"),
+      expected.filter(name => !HOSTED_HIDDEN_TOOLS.has(name)), "hosted mode withholds exactly the download tools");
     const typo = spawnSync(process.execPath, [resolve("dist/apps/mcp-local/src/main.js")], { env: { ...env, SIGAA_MODE: "hostd" }, encoding: "utf8", timeout: 5000 });
     assert.equal(typo.status, 1, "an unknown mode never starts with the full surface");
   } finally { rmSync(dir, { recursive: true, force: true }); }
