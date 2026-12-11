@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
-import { Capability, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
+import { Capability, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
 import { UnsupportedFeatureError } from "../../../packages/core/src/domain/errors.js";
-import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
+import { openStore } from "../../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
-import { selectKeyring } from "../../../packages/credentials/src/keyring.js";
-import { defaultInstitution } from "../../../packages/credentials/src/settings.js";
+import { cliSettings, configContext, processConfig, uncaughtErrorLine } from "./settings-context.js";
+import { runSetupCommand, SETUP_COMMANDS } from "./login-commands.js";
 import { help, parseCommandLine, usage, UsageError } from "./args.js";
-import type { CommandSpec, OptionSpec } from "./args.js";
+import type { CommandSpec, OptionSpec, ParsedArgs, ParsedValues } from "./args.js";
 import * as store from "./store-commands.js";
+import * as live from "./sync-commands.js";
 import { LIVE_COMMANDS, runLiveCommand, runMaterialsDownload } from "./live-commands.js";
 import { ONBOARD_SPEC, runOnboard } from "./onboard-commands.js";
 import type { StoreCommand } from "./store-commands.js";
@@ -40,13 +40,31 @@ const PORTED: PortedCommand[] = [
   { spec: { name: "whatsnew", help: "everything unseen: news, materials, deadlines, grades", options: [flag("--mark-seen"), JSON_FLAG] }, capability: null, run: store.whatsnew },
 ];
 
+interface LiveCommandEntry {
+  spec: CommandSpec;
+  validate?: (values: ParsedValues) => void;
+  run: live.LiveCommand;
+}
+
+const LIVE: LiveCommandEntry[] = [
+  { spec: { name: "sync", help: "fetch SIGAA and persist new news", options: live.SYNC_OPTIONS }, run: live.syncCommand },
+  { spec: { name: "watch", help: "sync and emit change events (for cron, systemd, notification bridges)", options: live.WATCH_OPTIONS }, validate: live.validateWatchValues, run: live.watchCommand },
+];
+
 // Reference commands that have no TypeScript port yet: named so they fail
 // explicitly instead of looking like typos or succeeding with nothing.
-const NOT_PORTED = ["login", "init", "sync", "watch"];
+const NOT_PORTED: string[] = [];
+
+const SETUP_SPECS: CommandSpec[] = [
+  { name: "login", help: "store password in keychain and verify", options: [value("--institution")] },
+  { name: "init", help: "interactive first-run setup wizard", options: [value("--institution")] },
+];
 
 function commandSpecs(): CommandSpec[] {
   return [
+    ...SETUP_SPECS,
     ...PORTED.map(command => command.spec),
+    ...LIVE.map(command => command.spec),
     ...LIVE_COMMANDS.map(command => command.spec),
     ONBOARD_SPEC,
     ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
@@ -58,20 +76,35 @@ function localToday() {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
 }
 
-/** SIGAA_INSTITUTION, else the institution `sigaa login` saved in the keyring, else the default. */
-function activeInstitution(): string {
-  const env = process.env;
-  const platform = process.platform;
-  return defaultInstitution({ env, platform, keyring: selectKeyring({ env, platform }), institutions: institutionCapabilities });
+async function runLive(command: LiveCommandEntry, global: ParsedValues, values: ParsedValues, out: (text: string) => void, err: (text: string) => void): Promise<number> {
+  let settings;
+  try {
+    settings = cliSettings(configContext(processConfig(err)), global);
+  } catch (error) {
+    err(`${uncaughtErrorLine(error)}\n`);
+    return EXIT_FAILURE;
+  }
+  const interrupt = live.sigintInterrupt();
+  let code: number;
+  try {
+    code = await command.run({ settings, values, out, err, interrupted: interrupt.promise });
+  } finally {
+    interrupt.dispose();
+  }
+  // A Ctrl-C can leave a sync's sockets or the sleep timer open; once the
+  // output is flushed, nothing else is left to do.
+  if (interrupt.fired()) process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+  return code;
 }
 
 function main(argv: string[]): number | Promise<number> {
   const specs = commandSpecs();
   const out = (text: string) => process.stdout.write(text);
   const err = (text: string) => process.stderr.write(text);
-  let parsed;
+  let parsed: ParsedArgs;
   try {
     parsed = parseCommandLine(argv, GLOBAL_OPTIONS, specs);
+    if (!parsed.help) LIVE.find(candidate => candidate.spec.name === parsed.command)?.validate?.(parsed.values);
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     err(`${usage(PROGRAM, GLOBAL_OPTIONS, specs)}\n${PROGRAM}: error: ${error.message}\n`);
@@ -85,35 +118,38 @@ function main(argv: string[]): number | Promise<number> {
     err(`${PROGRAM}: command '${parsed.command}' is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
     return EXIT_USAGE;
   }
+  const liveCommand = LIVE.find(candidate => candidate.spec.name === parsed.command);
+  if (liveCommand) return runLive(liveCommand, parsed.global, parsed.values, out, err);
   if (parsed.command === ONBOARD_SPEC.name) {
     const code = runOnboard(parsed, { out, err }, PROGRAM);
     if (code !== null) return code;
     out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
     return EXIT_FAILURE;
   }
-  const live = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
-  if (live) {
-    return runLiveCommand(live, parsed, { out, err }).then(code => {
+  const networked = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
+  if (networked) {
+    return runLiveCommand(networked, parsed, { out, err }).then(code => {
       if (code !== null) return code;
       out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
       return EXIT_FAILURE;
     });
   }
   const command = PORTED.find(candidate => candidate.spec.name === parsed.command);
-  if (!command) {
+  if (!command && !SETUP_COMMANDS.includes(parsed.command ?? "")) {
     out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
     return EXIT_FAILURE;
   }
 
-  let institution: string;
+  const config = processConfig(err);
+  let settings;
   try {
-    institution = activeInstitution();
+    settings = cliSettings(configContext(config), parsed.global, parsed.values.institution as string | undefined);
   } catch (error) {
-    err(`${PROGRAM}: ${(error as Error).message}\n`);
+    err(`${uncaughtErrorLine(error)}\n`);
     return EXIT_FAILURE;
   }
-  const dbOverride = parsed.global.db as string | undefined;
-  const dbPath = defaultDbPath(dbOverride ? { SIGAA_DB: dbOverride } : process.env, homedir(), institution);
+  if (!command) return runSetupCommand(parsed, settings, config, out);
+  const { institution, dbPath } = settings;
 
   try {
     if (command.capability) requireCapability(institution, command.capability);
@@ -140,6 +176,7 @@ function main(argv: string[]): number | Promise<number> {
 Promise.resolve()
   .then(() => main(process.argv.slice(2)))
   .then(code => { process.exitCode = code; }, (error: unknown) => {
-    process.stderr.write(`${PROGRAM}: ${error instanceof Error ? error.message : String(error)}\n`);
+    // Python ends in a traceback; its last line is the part worth reproducing.
+    process.stderr.write(`${uncaughtErrorLine(error)}\n`);
     process.exitCode = EXIT_FAILURE;
   });

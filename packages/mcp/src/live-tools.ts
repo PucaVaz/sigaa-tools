@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { SYNC_TOOL_NAME, syncToolSpec } from "./sync-tool.js";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -702,6 +703,7 @@ function registerDocumentResources(server: McpServer, documents: DocumentResourc
 export function registerSigaaTools(server: McpServer, context: McpContext, mode: string): ToolSpec[] {
   const documents = new DocumentResources();
   const specs = new Map([...storeToolSpecs(context), ...liveToolSpecs(context, documents)]);
+  specs.set(SYNC_TOOL_NAME, syncToolSpec(context));
   const hidden = hiddenToolsForMode(mode);
   const registered: ToolSpec[] = [];
   for (const name of TOOL_ORDER) {

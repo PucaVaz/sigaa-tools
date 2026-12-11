@@ -103,9 +103,9 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
     const download = run("materials", "--download", "990001");
     assert.equal(download.status, 1);
     assert.match(download.stderr, /missing credentials/);
-    const sync = run("sync");
-    assert.equal(sync.status, 2);
-    assert.match(sync.stderr, /not ported/);
+    const onboard = run("onboard", "capture");
+    assert.equal(onboard.status, 2);
+    assert.match(onboard.stderr, /not ported/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -114,11 +114,9 @@ test("MCP advertises the reference's tools in its order; hosted mode withholds t
   try {
     const store = seededStore(dir);
     const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb" };
-    const local = (await listTools(env)).map(tool => tool.name).filter(name => name !== "sigaa_sync");
-    const expected = TOOL_ORDER.filter(name => name !== "sigaa_sync");
-    assert.deepEqual(local, expected);
-    assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name).filter(name => name !== "sigaa_sync"),
-      expected.filter(name => !HOSTED_HIDDEN_TOOLS.has(name)), "hosted mode withholds exactly the download tools");
+    assert.deepEqual((await listTools(env)).map(tool => tool.name), [...TOOL_ORDER]);
+    assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name),
+      TOOL_ORDER.filter(name => !HOSTED_HIDDEN_TOOLS.has(name)), "hosted mode withholds exactly the download tools");
     const typo = spawnSync(process.execPath, [resolve("dist/apps/mcp-local/src/main.js")], { env: { ...env, SIGAA_MODE: "hostd" }, encoding: "utf8", timeout: 5000 });
     assert.equal(typo.status, 1, "an unknown mode never starts with the full surface");
   } finally { rmSync(dir, { recursive: true, force: true }); }
