@@ -11,6 +11,7 @@ import { help, parseCommandLine, usage, UsageError } from "./args.js";
 import type { CommandSpec, OptionSpec } from "./args.js";
 import * as store from "./store-commands.js";
 import { LIVE_COMMANDS, runLiveCommand, runMaterialsDownload } from "./live-commands.js";
+import { ONBOARD_SPEC, runOnboard } from "./onboard-commands.js";
 import type { StoreCommand } from "./store-commands.js";
 
 const PROGRAM = "sigaa-ts";
@@ -41,12 +42,13 @@ const PORTED: PortedCommand[] = [
 
 // Reference commands that have no TypeScript port yet: named so they fail
 // explicitly instead of looking like typos or succeeding with nothing.
-const NOT_PORTED = ["login", "init", "sync", "watch", "onboard"];
+const NOT_PORTED = ["login", "init", "sync", "watch"];
 
 function commandSpecs(): CommandSpec[] {
   return [
     ...PORTED.map(command => command.spec),
     ...LIVE_COMMANDS.map(command => command.spec),
+    ONBOARD_SPEC,
     ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
   ];
 }
@@ -82,6 +84,12 @@ function main(argv: string[]): number | Promise<number> {
   if (parsed.command && NOT_PORTED.includes(parsed.command)) {
     err(`${PROGRAM}: command '${parsed.command}' is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
     return EXIT_USAGE;
+  }
+  if (parsed.command === ONBOARD_SPEC.name) {
+    const code = runOnboard(parsed, { out, err }, PROGRAM);
+    if (code !== null) return code;
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+    return EXIT_FAILURE;
   }
   const live = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
   if (live) {

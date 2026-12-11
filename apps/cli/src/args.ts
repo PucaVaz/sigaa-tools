@@ -81,7 +81,7 @@ export function parseCommandLine(argv: string[], globalOptions: OptionSpec[], co
       const choices = command.subcommands.map(candidate => `'${candidate.name}'`).join(", ");
       throw new UsageError(`argument ${command.name}_command: invalid choice: '${subName}' (choose from ${choices})`);
     }
-    const subValues = parseCommandArguments(argv, index + 2, sub);
+    const subValues = sub.passthrough ? {} : parseCommandArguments(argv, index + 2, sub);
     return { global, command: command.name, subcommand: sub.name, values: subValues, help: Boolean(subValues.help) };
   }
   const parsed = parseCommandArguments(argv, index + 1, command);
