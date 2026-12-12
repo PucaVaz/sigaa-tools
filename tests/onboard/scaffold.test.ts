@@ -94,6 +94,23 @@ test("init validates keys and hosts with the reference's rules and messages", t 
   assert.ok(reference.some(outcome => "ok" in outcome) && reference.some(outcome => "error" in outcome));
 });
 
+test("init refuses keys that would not compile as a registry import, before writing anything", t => {
+  // Python imports providers by module path, so any short module name works there.
+  // Here the key becomes an identifier in registry.ts, so these would break the build.
+  for (const [key, message] of [
+    ["class", "institution key 'class' is a reserved word in TypeScript"],
+    ["await", "institution key 'await' is a reserved word in TypeScript"],
+    ["arguments", "institution key 'arguments' is a reserved word in TypeScript"],
+    ["discover", "institution key 'discover' clashes with a name already declared in the registry"],
+  ]) {
+    const root = checkoutRoot(t);
+    assert.throws(() => scaffold(root, key, "https://sigaa.example.edu"), { name: "ValueError", message }, key);
+    assert.equal(readFileSync(join(root, REGISTRY_PATH), "utf8"), REGISTRY, key);
+    assert.equal(readFileSync(join(root, CORE_CAPABILITIES_PATH), "utf8"), CORE_TABLE, key);
+    assert.ok(!existsSync(join(root, PROVIDER_DIR, `${key}.ts`)), key);
+  }
+});
+
 test("init writes the skeleton, adds it to the registry in module order and refuses an existing provider", t => {
   const root = checkoutRoot(t);
   const target = scaffold(root, "example", "https://sigaa.example.edu/");
