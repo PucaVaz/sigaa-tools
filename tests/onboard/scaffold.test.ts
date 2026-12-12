@@ -11,11 +11,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { REGISTRY_PATH, scaffold } from "../../packages/sigaa-client/src/onboard/scaffold.js";
+import { CORE_CAPABILITIES_PATH, REGISTRY_PATH, scaffold } from "../../packages/sigaa-client/src/onboard/scaffold.js";
+import { pristineRegistry } from "../support/pristine-registry.js";
 import { referencePython } from "../support/reference-python.js";
 
 const PROVIDER_DIR = "packages/sigaa-client/src/institutions";
-const REGISTRY = readFileSync(resolve(REGISTRY_PATH), "utf8");
+const REGISTRY = pristineRegistry();
+const CORE_TABLE = readFileSync(resolve(CORE_CAPABILITIES_PATH), "utf8");
 const TSC = resolve("node_modules/typescript/bin/tsc");
 const COMPILE_TIMEOUT_MS = 120_000;
 
@@ -30,6 +32,8 @@ function checkoutRoot(t: { after: (fn: () => void) => void }): string {
   const root = scratch(t);
   mkdirSync(join(root, PROVIDER_DIR), { recursive: true });
   writeFileSync(join(root, REGISTRY_PATH), REGISTRY);
+  mkdirSync(join(root, CORE_CAPABILITIES_PATH, ".."), { recursive: true });
+  writeFileSync(join(root, CORE_CAPABILITIES_PATH), CORE_TABLE);
   return root;
 }
 
@@ -110,8 +114,13 @@ test("init writes the skeleton, adds it to the registry in module order and refu
   const registryAfter = readFileSync(join(root, REGISTRY_PATH), "utf8");
   assert.match(registryAfter, /import \* as ufg from "\.\/ufg\.js";\nimport \* as ufpb from "\.\/ufpb\.js";\nimport \* as ufpc from "\.\/ufpc\.js";\nimport \* as zeta from "\.\/zeta\.js";\n/);
   assert.match(registryAfter, /const MODULES = \[example, ufcg, ufg, ufpb, ufpc, zeta\];/);
+  const coreAfter = readFileSync(join(root, CORE_CAPABILITIES_PATH), "utf8");
+  for (const key of ["example", "ufpc", "zeta"]) {
+    assert.ok(coreAfter.includes(`  ["${key}", {\n    key: "${key}",\n    capabilities: new Set<Capability>(),\n    slotTimes: {},\n    slotMinutes: CLASS_MINUTES,\n  }],\n`), key);
+  }
   assert.throws(() => scaffold(root, "example", "https://sigaa.example.edu"), { name: "ValueError", message: "institution already exists" });
   assert.equal(readFileSync(join(root, REGISTRY_PATH), "utf8"), registryAfter);
+  assert.equal(readFileSync(join(root, CORE_CAPABILITIES_PATH), "utf8"), coreAfter);
 });
 
 test("the scaffolded provider compiles, registers and inherits nothing", async t => {
@@ -128,6 +137,13 @@ test("the scaffolded provider compiles, registers and inherits nothing", async t
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
   const registry = await import(pathToFileURL(join(root, "dist", REGISTRY_PATH.replace(/\.ts$/, ".js"))).href);
   const errors = await import(pathToFileURL(join(root, "dist/packages/core/src/domain/errors.js")).href);
+  const core = await import(pathToFileURL(join(root, "dist/packages/core/src/domain/capabilities.js")).href);
+  // Store-side commands and MCP tools resolve the institution through core's table, not the registry.
+  const coreEntry = core.institutionCapabilities("example");
+  assert.equal(coreEntry.key, "example");
+  assert.equal(coreEntry.capabilities.size, 0);
+  assert.deepEqual(coreEntry.slotTimes, {});
+  assert.equal(coreEntry.slotMinutes, 50);
   assert.equal(registry.allInstitutions()[0].profile.key, "ufpb");
   const { profile, navigator } = registry.getInstitution("example");
   assert.equal(profile.host, "https://sigaa.example.edu");

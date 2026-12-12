@@ -5,7 +5,10 @@
  * The reference's registry discovers every module that defines PROFILE and
  * NAVIGATOR, so its generated file is the only edit. ESM has no package scan:
  * here the registry lists its providers, so the scaffold also adds the new
- * module to that list, in module-name order. The generated provider inherits
+ * module to that list, in module-name order. Store-side commands and MCP tools
+ * check features through core's own capability table (core may not import
+ * this package), so the scaffold adds a featureless entry there too; otherwise
+ * the new key would be an unknown institution to them. The generated provider inherits
  * nothing from another institution: every navigation step throws until live
  * captures establish how it works.
  */
@@ -18,6 +21,7 @@ import { urlsplit } from "../parsers/py-url.js";
 
 export const PROVIDERS_PATH = "packages/sigaa-client/src/institutions";
 export const REGISTRY_PATH = `${PROVIDERS_PATH}/registry.ts`;
+export const CORE_CAPABILITIES_PATH = "packages/core/src/domain/capabilities.ts";
 const FIXTURES_PATH = "tests/fixtures";
 
 const KEY_RE = /^[a-z][a-z0-9_]{1,31}$/;
@@ -30,6 +34,8 @@ const HOST_ERROR = "host must be a plain HTTPS origin";
 
 const IMPORT_RE = /^import \* as ([a-z][a-z0-9_]*) from "\.\/([a-z][a-z0-9_]*)\.js";\n/gm;
 const MODULES_RE = /^const MODULES = \[([^\]]*)\];$/m;
+const CORE_TABLE_START = "const INSTITUTIONS: ReadonlyMap<string, InstitutionCapabilities> = new Map([\n";
+const CORE_TABLE_END = "\n]);\n";
 
 const template = (key: string, host: string) => `/**
  * ${key} provider skeleton. Every step throws until live captures establish it.
@@ -176,6 +182,22 @@ function registeredSource(registry: string, key: string): string {
   return withImport.replace(MODULES_RE, `const MODULES = [${listed}];`);
 }
 
+/** The core capability table with a featureless, unconfirmed-schedule entry for `key` appended. */
+function coreTableSource(source: string, key: string): string {
+  const start = source.indexOf(CORE_TABLE_START);
+  const end = start === -1 ? -1 : source.indexOf(CORE_TABLE_END, start);
+  if (end === -1) throw new ValueError("the core capability table has no institution list to extend");
+  if (source.slice(start, end).includes(`[${JSON.stringify(key)}, {`)) throw new ValueError("institution already exists");
+  const entry = `\n  [${JSON.stringify(key)}, {\n    key: ${JSON.stringify(key)},\n    capabilities: new Set<Capability>(),\n`
+    + "    slotTimes: {},\n    slotMinutes: CLASS_MINUTES,\n  }],";
+  return source.slice(0, end) + entry + source.slice(end);
+}
+
+function readSource(path: string): string {
+  if (!existsSync(path)) throw new FileNotFoundError(path);
+  return readFileSync(path, "utf8");
+}
+
 /** Write `<key>.ts`, register it and create its fixture directory; returns the module's path. */
 export function scaffold(root: string, key: string, host: string): string {
   if (!validKey(key)) throw new ValueError(KEY_ERROR);
@@ -183,11 +205,13 @@ export function scaffold(root: string, key: string, host: string): string {
   const target = join(root, PROVIDERS_PATH, `${key}.ts`);
   if (existsSync(target)) throw new ValueError("institution already exists");
   const registryPath = join(root, REGISTRY_PATH);
-  // Read and extend the registry first, so a checkout without one gets no half-written provider.
-  if (!existsSync(registryPath)) throw new FileNotFoundError(registryPath);
-  const registry = registeredSource(readFileSync(registryPath, "utf8"), key);
+  const corePath = join(root, CORE_CAPABILITIES_PATH);
+  // Extend both tables before writing anything, so a refused edit leaves no half-written provider.
+  const registry = registeredSource(readSource(registryPath), key);
+  const coreTable = coreTableSource(readSource(corePath), key);
   writeFileSync(target, template(key, host.replace(/\/+$/, "")));
   writeFileSync(registryPath, registry);
+  writeFileSync(corePath, coreTable);
   const fixtures = join(root, FIXTURES_PATH, key);
   mkdirSync(fixtures, { recursive: true });
   const keep = join(fixtures, ".gitkeep");
