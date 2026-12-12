@@ -166,11 +166,12 @@ function withoutStamps(text: string): string {
   return text.replace(STAMP_RE, STAMP);
 }
 
-/** Capture times are per run: normalize them in output, file names and JSON files. */
+/** Capture times are per run: normalize them in output, file names and JSON files; leave Git metadata out. */
 function normalizeRun(run: LiveRun): LiveRun {
   return {
     results: run.results.map(result => ({ ...result, stdout: withoutStamps(result.stdout), stderr: withoutStamps(exceptionLines(result.stderr)) })),
-    files: run.files.map(file => ({
+    // Git metadata carries commit times and index stat data, not command output.
+    files: run.files.filter(file => !file.name.startsWith(".git/")).map(file => ({
       ...file,
       name: withoutStamps(file.name),
       content: file.name.endsWith(".json")
@@ -356,4 +357,89 @@ test("onboard init writes a TypeScript provider into the checkout and prints its
   } finally {
     removeSandbox(box);
   }
+});
+
+// --- check -----------------------------------------------------------------------
+
+const CHECK_IDENTITY = { username: "aluno.teste", name: "Fulano Beltrano", matricula: "20269999999" };
+
+/** A capture beside the working directory (so the scan does not see it) and a Git checkout as the working directory. */
+function checkSetup(
+  identity: Record<string, unknown> | null, repoFiles: Record<string, string> = {}, git: "none" | "init" | "commit" = "init",
+): (work: string) => void {
+  return work => {
+    const directory = join(work, "..", "capture");
+    mkdirSync(directory);
+    const body = Buffer.from(readFixture("portal.html"), "utf8");
+    writeFileSync(join(directory, "page.body"), body);
+    writeFileSync(join(directory, "manifest.json"), JSON.stringify({
+      institution: "ufpb", captured_at: "2026-09-21T000000Z", entries: [
+        { feature: "student", status: "captured", file: "page.body", turma_id: "123", sha256: createHash("sha256").update(body).digest("hex"), encoding: "utf-8" },
+        { feature: "grades", status: "nav_failed" },
+      ],
+    }));
+    if (identity) writeFileSync(join(directory, "identity.json"), JSON.stringify(identity));
+    if (git !== "none") gitInit(work);
+    for (const [name, content] of Object.entries(repoFiles)) writeFileSync(join(work, name), content);
+    if (git === "commit") {
+      const author = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"];
+      spawnSync("git", [...author, "-C", work, "add", "."], { stdio: "ignore" });
+      spawnSync("git", [...author, "-C", work, "commit", "-qm", "fixture"], { stdio: "ignore" });
+    }
+  };
+}
+
+test("onboard check refusals match the reference byte for byte", async t => {
+  const check = ["onboard", "check", "--from", "../capture"];
+  const scenarios: Array<[LiveScenario, RegExp]> = [
+    [{ setup: checkSetup({ username: "aluno.teste" }), commands: [check, [...check, "--json"]] }, /"error": "private identity.json lacks/],
+    [{ setup: checkSetup(CHECK_IDENTITY, { "fixture.html": "<td>Beltrano</td>", "cookies.txt": "Set-Cookie: a=b" }), commands: [check] }, /"privacy_findings"/],
+    [{ setup: checkSetup(null), commands: [check] }, /^ValueError: invalid capture file\n$/],
+    [{ setup: checkSetup(CHECK_IDENTITY, { README: "public" }, "commit"), commands: [[...check, "--base", "missing-base"]] }, /^ValueError: privacy scan base ref/],
+    [{ setup: checkSetup(CHECK_IDENTITY), commands: [[...check, "--explanations", "missing.json"]] }, /^FileNotFoundError: \[Errno 2\] No such file or directory: 'missing.json'\n$/],
+    [{ setup: checkSetup(CHECK_IDENTITY, {}, "none"), commands: [check] }, /^subprocess\.CalledProcessError: Command '\['git', 'diff', '--cached'/],
+  ];
+  for (const [scenario, expected] of scenarios) {
+    const reference = await assertLiveParity(t, { ...scenario, realOrigin: true });
+    if (reference) {
+      for (const result of reference.results) {
+        assert.equal(result.status, 1);
+        assert.match(result.stdout + result.stderr, expected);
+      }
+    }
+  }
+});
+
+test("onboard check verdict matches the reference; the gate runs npm test and lint", async t => {
+  const python = referencePython();
+  if (!python) {
+    t.skip("SIGAA_REFERENCE_PYTHON not configured");
+    return;
+  }
+  const scripts = JSON.stringify({ name: "fixture", private: true, scripts: { test: "node -e \"process.exit(0)\"", lint: "node -e \"process.exit(3)\"" } });
+  const files = { "package.json": scripts, "explained.json": JSON.stringify({ grades: "SIGAA answered 500 during the live run" }) };
+  const commands = [
+    ["onboard", "check", "--from", "../capture"],
+    ["onboard", "check", "--from", "../capture", "--explanations", "explained.json", "--json"],
+  ];
+  const verdicts: Record<Side, Array<{ status: number | null; verdict: Record<string, unknown> }>> = { python: [], typescript: [] };
+  for (const side of ["python", "typescript"] as const) {
+    const box = sandbox();
+    try {
+      checkSetup(CHECK_IDENTITY, files)(box.work);
+      const env = liveEnv(side, box, { credentials: null });
+      for (const args of commands) {
+        const result = await runCli(side, python, box, args, env);
+        assert.equal(result.stderr, "", `${side}: ${result.stderr}`);
+        verdicts[side].push({ status: result.status, verdict: JSON.parse(result.stdout) as Record<string, unknown> });
+      }
+    } finally {
+      removeSandbox(box);
+    }
+  }
+  const withoutChecks = (runs: typeof verdicts.python) => runs.map(({ verdict: { checks: _checks, ...rest } }) => rest);
+  assert.deepStrictEqual(withoutChecks(verdicts.typescript), withoutChecks(verdicts.python));
+  assert.deepEqual(verdicts.typescript.map(run => run.verdict.checks), [{ test: 0, lint: 3 }, { test: 0, lint: 3 }]);
+  assert.deepEqual(verdicts.typescript.map(run => run.status), [1, 1]);
+  assert.deepEqual(verdicts.python.map(run => run.verdict.unresolved_features), [["grades"], []]);
 });

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   CaptchaError,
@@ -13,9 +14,11 @@ import {
   WrongTurmaError,
 } from "../../../packages/core/src/domain/errors.js";
 import { pyJsonDumps } from "../../../packages/core/src/domain/py-json.js";
+import { FileNotFoundError } from "../../../packages/core/src/domain/python.js";
 import { HTTPError } from "../../../packages/sigaa-client/src/http/client.js";
 import { AuthError } from "../../../packages/sigaa-client/src/http/session.js";
 import { capture, ReadOnlyViolation } from "../../../packages/sigaa-client/src/onboard/capture.js";
+import { CalledProcessError, check } from "../../../packages/sigaa-client/src/onboard/check.js";
 import { defaultInstitution } from "../../../packages/credentials/src/settings.js";
 import { getInstitution } from "../../../packages/sigaa-client/src/institutions/registry.js";
 import { loginProbe } from "../../../packages/sigaa-client/src/onboard/login-probe.js";
@@ -30,7 +33,6 @@ import { cliSettings, configContext, processConfig } from "./settings-context.js
 // files and exit statuses. An exception the reference leaves uncaught ends the
 // command the way its traceback does: the exception line on stderr, exit 1.
 
-const EXIT_USAGE = 2;
 const EXIT_FAILURE = 1;
 const UNRESOLVED: ReadonlySet<string> = new Set(["unrecognized", "nav_failed"]);
 
@@ -38,7 +40,6 @@ const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ 
 const flag = (name: string): OptionSpec => ({ name, takesValue: false });
 const JSON_FLAG = flag("--json");
 
-const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["check"]);
 const INSTITUTION = value("--institution");
 
 export const ONBOARD_SPEC: CommandSpec = {
@@ -82,6 +83,7 @@ const SIGAA_ERRORS: ReadonlySet<unknown> = new Set([
 function pythonExceptionName(error: Error): string {
   if (error instanceof ReadOnlyViolation) return `sigaa.onboard.capture.${error.name}`;
   if (error instanceof AuthError) return `sigaa.http.${error.name}`;
+  if (error instanceof CalledProcessError) return `subprocess.${error.name}`;
   if (error instanceof HTTPError) return `httpx.${error.name}`;
   if (SIGAA_ERRORS.has(error.constructor)) return `sigaa.errors.${error.name}`;
   return error.name;
@@ -141,6 +143,19 @@ const runInit: Handler = (parsed, io) => {
   return 0;
 };
 
+function readExplanations(path: string | undefined): unknown {
+  if (!path) return null;
+  if (!existsSync(path)) throw new FileNotFoundError(path);
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+const runCheck: Handler = (parsed, io) => {
+  const explanations = readExplanations(parsed.values.explanations as string | undefined);
+  const result = check(resolve("."), parsed.values.source as string, explanations, (parsed.values.base as string | undefined) ?? null);
+  io.out(`${pyJsonDumps(result, { indent: 2 })}\n`);
+  return result.ok ? 0 : EXIT_FAILURE;
+};
+
 const runReport: Handler = (parsed, io) => {
   const [path, body] = report(parsed.values.source as string, resolve("."));
   io.out(`Wrote ${path}\n\n${body}\n`);
@@ -152,17 +167,14 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   capture: runCapture,
   probe: runProbe,
   init: runInit,
+  check: runCheck,
   report: runReport,
 };
 
 /** Exit status, or null when no sub-command was given (main prints help). */
-export function runOnboard(parsed: ParsedArgs, io: LiveIo, program: string): Promise<number> | null {
+export function runOnboard(parsed: ParsedArgs, io: LiveIo, _program: string): Promise<number> | null {
   const sub = parsed.subcommand;
   if (!sub) return null;
-  if (NOT_PORTED_SUBCOMMANDS.has(sub)) {
-    io.err(`${program}: onboard ${sub} is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
-    return Promise.resolve(EXIT_USAGE);
-  }
   const handler = HANDLERS[sub];
   return Promise.resolve()
     .then(() => handler(parsed, io))
