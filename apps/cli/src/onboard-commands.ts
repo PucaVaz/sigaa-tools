@@ -21,6 +21,7 @@ import { getInstitution } from "../../../packages/sigaa-client/src/institutions/
 import { loginProbe } from "../../../packages/sigaa-client/src/onboard/login-probe.js";
 import { probe } from "../../../packages/sigaa-client/src/onboard/probe.js";
 import { report } from "../../../packages/sigaa-client/src/onboard/report.js";
+import { scaffold } from "../../../packages/sigaa-client/src/onboard/scaffold.js";
 import type { CommandSpec, OptionSpec, ParsedArgs } from "./args.js";
 import type { LiveIo } from "./live-commands.js";
 import { cliSettings, configContext, processConfig } from "./settings-context.js";
@@ -37,7 +38,7 @@ const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ 
 const flag = (name: string): OptionSpec => ({ name, takesValue: false });
 const JSON_FLAG = flag("--json");
 
-const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["init", "check"]);
+const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["check"]);
 const INSTITUTION = value("--institution");
 
 export const ONBOARD_SPEC: CommandSpec = {
@@ -135,6 +136,11 @@ const runProbe: Handler = async (parsed, io) => {
   return printProbe(directory, io);
 };
 
+const runInit: Handler = (parsed, io) => {
+  io.out(`${scaffold(resolve("."), parsed.values.key as string, parsed.values.host as string)}\n`);
+  return 0;
+};
+
 const runReport: Handler = (parsed, io) => {
   const [path, body] = report(parsed.values.source as string, resolve("."));
   io.out(`Wrote ${path}\n\n${body}\n`);
@@ -145,6 +151,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   "login-probe": runLoginProbe,
   capture: runCapture,
   probe: runProbe,
+  init: runInit,
   report: runReport,
 };
 

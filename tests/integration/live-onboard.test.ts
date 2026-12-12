@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -312,5 +312,48 @@ test("onboard login-probe refuses unsafe URLs and unknown institutions before an
   if (reference) {
     assert.ok(reference.results.every(result => result.status === 1 && result.stdout === ""));
     assert.match(reference.results[0].stderr, /^sigaa\.errors\.UnsafeUrlError: request blocked/);
+  }
+});
+
+// --- init ------------------------------------------------------------------------
+
+test("onboard init refuses bad keys and hosts like the reference", async t => {
+  const reference = await assertLiveParity(t, {
+    realOrigin: true,
+    commands: [
+      ["onboard", "init", "../bad", "--host", "https://sigaa.example.edu"],
+      ["onboard", "init", "auth_x", "--host", "https://sigaa.example.edu"],
+      ["onboard", "init", "example", "--host", "http://sigaa.example.edu"],
+      ["onboard", "init", "example", "--host", "https://sigaa.example.edu:abc"],
+      ["onboard", "init", "example"],
+    ],
+  });
+  if (reference) {
+    assert.deepEqual(reference.results.map(result => result.status), [1, 1, 1, 1, 2]);
+    assert.equal(reference.results[0].stderr, "ValueError: institution key must be a short Python module name\n");
+    assert.deepEqual(reference.files, []);
+  }
+});
+
+test("onboard init writes a TypeScript provider into the checkout and prints its path", async () => {
+  const box = sandbox();
+  try {
+    const registry = "packages/sigaa-client/src/institutions/registry.ts";
+    mkdirSync(join(box.work, "packages/sigaa-client/src/institutions"), { recursive: true });
+    writeFileSync(join(box.work, registry), readFileSync(resolve(registry)));
+    const env = liveEnv("typescript", box, { credentials: null });
+    const created = await runCli("typescript", "", box, ["onboard", "init", "example", "--host", "https://sigaa.example.edu"], env);
+    assert.deepEqual(created, { status: 0, stdout: "<sandbox>/work/packages/sigaa-client/src/institutions/example.ts\n", stderr: "" });
+    assert.match(readFileSync(join(box.work, registry), "utf8"), /const MODULES = \[example, ufcg, ufg, ufpb\];/);
+    const again = await runCli("typescript", "", box, ["onboard", "init", "example", "--host", "https://sigaa.example.edu"], env);
+    assert.deepEqual(again, { status: 1, stdout: "", stderr: "ValueError: institution already exists\n" });
+    rmSync(join(box.work, "packages"), { recursive: true });
+    const outside = await runCli("typescript", "", box, ["onboard", "init", "other", "--host", "https://sigaa.example.edu"], env);
+    assert.deepEqual(outside, {
+      status: 1, stdout: "",
+      stderr: `FileNotFoundError: [Errno 2] No such file or directory: '<sandbox>/work/${registry}'\n`,
+    });
+  } finally {
+    removeSandbox(box);
   }
 });
