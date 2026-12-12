@@ -1,22 +1,40 @@
 import { resolve } from "node:path";
+import {
+  CaptchaError,
+  LoginRejectedError,
+  MissingCredentialsError,
+  NavigationError,
+  ParseError,
+  SigaaError,
+  SsoRedirectError,
+  UnrecognizedPageError,
+  UnsafeUrlError,
+  UnsupportedFeatureError,
+  WrongTurmaError,
+} from "../../../packages/core/src/domain/errors.js";
 import { pyJsonDumps } from "../../../packages/core/src/domain/py-json.js";
+import { HTTPError } from "../../../packages/sigaa-client/src/http/client.js";
+import { AuthError } from "../../../packages/sigaa-client/src/http/session.js";
+import { capture, ReadOnlyViolation } from "../../../packages/sigaa-client/src/onboard/capture.js";
 import { probe } from "../../../packages/sigaa-client/src/onboard/probe.js";
 import { report } from "../../../packages/sigaa-client/src/onboard/report.js";
 import type { CommandSpec, OptionSpec, ParsedArgs } from "./args.js";
 import type { LiveIo } from "./live-commands.js";
+import { cliSettings, configContext, processConfig } from "./settings-context.js";
 
-// `sigaa onboard`, from sigaa/onboard/cli.py. The offline sub-commands (probe
-// and report over a local capture directory) are ported; the ones that reach a
-// live institution, scaffold a Python provider or run the reference's test
-// gate fail explicitly instead of doing nothing.
+// `sigaa onboard`, from sigaa/onboard/cli.py: the same sub-commands, output,
+// files and exit statuses. An exception the reference leaves uncaught ends the
+// command the way its traceback does: the exception line on stderr, exit 1.
 
 const EXIT_USAGE = 2;
+const EXIT_FAILURE = 1;
 const UNRESOLVED: ReadonlySet<string> = new Set(["unrecognized", "nav_failed"]);
 
 const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ name, takesValue: true, ...extra });
 const flag = (name: string): OptionSpec => ({ name, takesValue: false });
 const JSON_FLAG = flag("--json");
-const INSTITUTION = value("--institution");
+
+const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["login-probe", "init", "check"]);
 
 export const ONBOARD_SPEC: CommandSpec = {
   name: "onboard",
@@ -24,23 +42,29 @@ export const ONBOARD_SPEC: CommandSpec = {
   options: [],
   subcommands: [
     {
-      name: "login-probe", help: "fingerprint a public login form; does not log in",
-      options: [INSTITUTION, value("--url", { help: "public HTTPS login page for an unregistered institution" }), JSON_FLAG],
+      name: "login-probe",
+      help: "fingerprint a public login form; does not log in",
+      options: [value("--institution"), value("--url", { help: "public HTTPS login page for an unregistered institution" }), JSON_FLAG],
     },
     {
-      name: "capture", help: "capture private raw pages from the selected account",
-      options: [INSTITUTION, value("--out", { default: "captures" }), flag("--include-matricula"), JSON_FLAG],
+      name: "capture",
+      help: "capture private raw pages from the selected account",
+      options: [value("--institution"), value("--out", { default: "captures" }), flag("--include-matricula"), JSON_FLAG],
     },
-    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), INSTITUTION, JSON_FLAG] },
+    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), value("--institution"), JSON_FLAG] },
     {
-      name: "init", help: "scaffold an unsupported institution provider",
-      positionals: [{ name: "key" }], options: [value("--host", { required: true })],
+      name: "init",
+      help: "scaffold an unsupported institution provider",
+      positionals: [{ name: "key" }],
+      options: [value("--host", { required: true })],
     },
     {
-      name: "check", help: "scan private data, run tests and lint, check probe",
+      name: "check",
+      help: "scan private data, run tests and lint, check probe",
       options: [
         value("--from", { dest: "source", required: true }),
-        value("--explanations", { help: "JSON feature-to-explanation mapping" }), JSON_FLAG,
+        value("--explanations", { help: "JSON feature-to-explanation mapping" }),
+        JSON_FLAG,
         value("--base", { help: "Git ref for scanning committed changes (default: origin/main)" }),
       ],
     },
@@ -48,22 +72,89 @@ export const ONBOARD_SPEC: CommandSpec = {
   ],
 };
 
+// The exceptions the reference defines in sigaa/errors.py; its traceback names
+// them with their module.
+const SIGAA_ERRORS: ReadonlySet<unknown> = new Set([
+  SigaaError, MissingCredentialsError, LoginRejectedError, CaptchaError, ParseError, UnsupportedFeatureError,
+  UnsafeUrlError, UnrecognizedPageError, NavigationError, WrongTurmaError, SsoRedirectError,
+]);
+
+/** The name Python's traceback gives an exception class: module-qualified unless it is a builtin. */
+function pythonExceptionName(error: Error): string {
+  if (error instanceof ReadOnlyViolation) return `sigaa.onboard.capture.${error.name}`;
+  if (error instanceof AuthError) return `sigaa.http.${error.name}`;
+  if (error instanceof HTTPError) return `httpx.${error.name}`;
+  if (SIGAA_ERRORS.has(error.constructor)) return `sigaa.errors.${error.name}`;
+  return error.name;
+}
+
+/** The last line(s) of the traceback Python prints for an exception nothing caught. */
+function uncaughtExceptionLine(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const name = pythonExceptionName(error);
+  return error.message ? `${name}: ${error.message}` : name;
+}
+
+type Handler = (parsed: ParsedArgs, io: LiveIo) => number | Promise<number>;
+
+function settingsFor(parsed: ParsedArgs, io: LiveIo) {
+  return cliSettings(configContext(processConfig(io.err)), parsed.global, parsed.values.institution as string | undefined);
+}
+
+function printProbe(directory: string, io: LiveIo): number {
+  const result = probe(directory);
+  io.out(`${pyJsonDumps(result, { indent: 2 })}\n`);
+  return Number(result.features.some(row => UNRESOLVED.has(row.status)));
+}
+
+const runCapture: Handler = async (parsed, io) => {
+  const [directory, manifest] = await capture(settingsFor(parsed, io), {
+    output: parsed.values.out as string,
+    includeMatricula: Boolean(parsed.values.include_matricula),
+  });
+  const statuses = manifest.entries.map(entry => entry.status);
+  const result = {
+    directory,
+    captured: statuses.filter(status => status === "captured").length,
+    nav_failed: statuses.filter(status => status === "nav_failed").length,
+  };
+  io.out(`${pyJsonDumps(result, { indent: 2 })}\n`);
+  return result.nav_failed ? EXIT_FAILURE : 0;
+};
+
+const runProbe: Handler = async (parsed, io) => {
+  let directory = parsed.values.source as string | undefined;
+  // Offline probing reads only the capture, so it must not resolve local
+  // credentials or the active institution; a live probe builds them itself.
+  if (directory === undefined) [directory] = await capture(settingsFor(parsed, io));
+  return printProbe(directory, io);
+};
+
+const runReport: Handler = (parsed, io) => {
+  const [path, body] = report(parsed.values.source as string, resolve("."));
+  io.out(`Wrote ${path}\n\n${body}\n`);
+  return 0;
+};
+
+const HANDLERS: Readonly<Record<string, Handler>> = {
+  capture: runCapture,
+  probe: runProbe,
+  report: runReport,
+};
+
 /** Exit status, or null when no sub-command was given (main prints help). */
-export function runOnboard(parsed: ParsedArgs, io: LiveIo, program: string): number | null {
+export function runOnboard(parsed: ParsedArgs, io: LiveIo, program: string): Promise<number> | null {
   const sub = parsed.subcommand;
   if (!sub) return null;
-  const source = parsed.values.source as string | undefined;
-  if (sub === "probe" && source !== undefined) {
-    const result = probe(source);
-    io.out(`${pyJsonDumps(result, { indent: 2 })}\n`);
-    return Number(result.features.some(row => UNRESOLVED.has(row.status)));
+  if (NOT_PORTED_SUBCOMMANDS.has(sub)) {
+    io.err(`${program}: onboard ${sub} is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
+    return Promise.resolve(EXIT_USAGE);
   }
-  if (sub === "report" && source !== undefined) {
-    const [path, body] = report(source, resolve("."));
-    io.out(`Wrote ${path}\n\n${body}\n`);
-    return 0;
-  }
-  const what = sub === "probe" ? "onboard probe without --from (a live capture)" : `onboard ${sub}`;
-  io.err(`${program}: ${what} is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
-  return EXIT_USAGE;
+  const handler = HANDLERS[sub];
+  return Promise.resolve()
+    .then(() => handler(parsed, io))
+    .catch((error: unknown) => {
+      io.err(`${uncaughtExceptionLine(error)}\n`);
+      return EXIT_FAILURE;
+    });
 }

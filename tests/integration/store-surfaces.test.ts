@@ -103,9 +103,9 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
     const download = run("materials", "--download", "990001");
     assert.equal(download.status, 1);
     assert.match(download.stderr, /missing credentials/);
-    const onboard = run("onboard", "capture");
-    assert.equal(onboard.status, 2);
-    assert.match(onboard.stderr, /not ported/);
+    const onboard = spawnSync(process.execPath, [CLI, "onboard", "capture"], { env, cwd: dir, encoding: "utf8" });
+    assert.equal(onboard.status, 1);
+    assert.match(onboard.stderr, /^sigaa\.errors\.MissingCredentialsError: missing credentials/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

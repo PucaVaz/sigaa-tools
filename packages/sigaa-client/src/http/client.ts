@@ -34,7 +34,16 @@ const ACCEPT_ENCODING = "gzip, deflate, br";
 export type FormValue = string | readonly string[];
 export type FormData = Readonly<Record<string, FormValue>>;
 export type Sleep = (seconds: number) => Promise<void>;
-export type RequestHook = (url: string) => void;
+/** What a request hook sees of a request about to be sent (every redirect hop included). */
+export interface OutgoingRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Buffer | undefined;
+}
+export type RequestHook = (url: string, request: OutgoingRequest) => void;
+/** Called with every response, redirect hops included, like httpx's response event hooks. */
+export type ResponseHook = (response: HttpResponse) => void;
 /** Seconds: one value for every phase, or separate connect and read limits. */
 export type HttpTimeout = number | { readonly connect: number; readonly read: number };
 
@@ -286,6 +295,7 @@ export interface HttpClientOptions {
   readonly connectRetries?: number;
   readonly sleep?: Sleep;
   readonly requestHooks?: readonly RequestHook[];
+  readonly responseHooks?: readonly ResponseHook[];
 }
 
 export interface RequestOptions {
@@ -347,6 +357,7 @@ function redirectMethod(status: number, method: string): string {
 export class HttpClient {
   readonly cookies = new CookieJar();
   readonly requestHooks: RequestHook[];
+  readonly responseHooks: ResponseHook[];
   private readonly userAgent: string;
   private readonly timeout: { connect: number; read: number };
   private readonly followRedirects: boolean;
@@ -362,6 +373,7 @@ export class HttpClient {
     this.connectRetries = options.connectRetries ?? 0;
     this.sleep = options.sleep ?? realSleep;
     this.requestHooks = [...(options.requestHooks ?? [])];
+    this.responseHooks = [...(options.responseHooks ?? [])];
   }
 
   get(url: string, options: Omit<RequestOptions, "data" | "content"> = {}): Promise<HttpResponse> {
@@ -383,10 +395,11 @@ export class HttpClient {
     let currentUrl = url;
     let currentMethod = method.toUpperCase();
     for (let hops = 0; ; hops++) {
-      for (const hook of this.requestHooks) hook(currentUrl);
+      for (const hook of this.requestHooks) hook(currentUrl, { method: currentMethod, url: currentUrl, headers, body });
       const target = new URL(currentUrl);
       const raw = await this.sendWithConnectRetries(currentMethod, target, headers, body);
       const response = new HttpResponse(raw.status, target.toString(), raw.headers, raw.content, currentMethod);
+      for (const hook of this.responseHooks) hook(response);
       if (!follow || !response.isRedirect) return response;
       if (hops >= MAX_REDIRECTS) throw new TooManyRedirects("Exceeded maximum allowed redirects.");
       const nextMethod = redirectMethod(response.status, currentMethod);
