@@ -58,6 +58,16 @@ export class FileExistsError extends Error {
   }
 }
 
+/** Python's `FileNotFoundError`, as `open()` raises it for a missing file. */
+export class FileNotFoundError extends Error {
+  readonly code = "ENOENT";
+
+  constructor(path: string) {
+    super(`[Errno 2] No such file or directory: ${pyRepr(path)}`);
+    this.name = new.target.name;
+  }
+}
+
 /** Python's code-point ordering of str, unlike JS's UTF-16 default sort. */
 export function compareCodePoints(left: string, right: string): number {
   const a = [...left];

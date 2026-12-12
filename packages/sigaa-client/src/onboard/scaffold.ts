@@ -13,22 +13,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 
-import { compareCodePoints, pyRepr, ValueError } from "../python.js";
+import { compareCodePoints, FileNotFoundError, pyRepr, ValueError } from "../python.js";
 import { urlsplit } from "../parsers/py-url.js";
 
 export const PROVIDERS_PATH = "packages/sigaa-client/src/institutions";
 export const REGISTRY_PATH = `${PROVIDERS_PATH}/registry.ts`;
 const FIXTURES_PATH = "tests/fixtures";
-
-const ERRNO_ENOENT = 2;
-
-/** Python's `FileNotFoundError`, as `open()` raises it for a missing file. */
-export class FileNotFoundError extends Error {
-  constructor(path: string) {
-    super(`[Errno ${ERRNO_ENOENT}] No such file or directory: ${pyRepr(path)}`);
-    this.name = new.target.name;
-  }
-}
 
 const KEY_RE = /^[a-z][a-z0-9_]{1,31}$/;
 const RESERVED: ReadonlySet<string> = new Set(["base", "registry"]);
