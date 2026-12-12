@@ -6,8 +6,8 @@ import { SqliteRepository } from "../../../packages/storage-sqlite/src/repositor
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
 import { cliSettings, configContext, processConfig, uncaughtErrorLine } from "./settings-context.js";
 import { runSetupCommand, SETUP_COMMANDS } from "./login-commands.js";
-import { formatProgramHelp, parseCommandLine, ParserExit, terminalColumns } from "./args.js";
-import type { CommandSpec, OptionSpec, ParsedArgs, ParsedValues, ProgramSpec } from "./args.js";
+import { help, parseCommandLine, usage, UsageError } from "./args.js";
+import type { CommandSpec, OptionSpec, ParsedArgs, ParsedValues } from "./args.js";
 import * as store from "./store-commands.js";
 import * as live from "./sync-commands.js";
 import { LIVE_COMMANDS, runLiveCommand, runMaterialsDownload } from "./live-commands.js";
@@ -15,23 +15,14 @@ import { ONBOARD_SPEC, runOnboard } from "./onboard-commands.js";
 import type { StoreCommand } from "./store-commands.js";
 
 const PROGRAM = "sigaa";
+const EXIT_USAGE = 2;
 const EXIT_FAILURE = 1;
 
-const DESCRIPTION = "SIGAA client";
-
-const flag = (name: string, help?: string): OptionSpec => ({ name, takesValue: false, help });
-const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ name, takesValue: true, ...extra });
+const flag = (name: string, dest?: string): OptionSpec => ({ name, dest, takesValue: false });
+const value = (name: string, dest?: string, choices?: readonly string[]): OptionSpec => ({ name, dest, takesValue: true, choices });
 const JSON_FLAG = flag("--json");
-const CLASS_FILTER = value("--class", { dest: "klass", help: "filter by class code" });
 
-const GLOBAL_OPTIONS: OptionSpec[] = [value("--user", { help: "override SIGAA username" }), value("--db", { help: "override SQLite path" })];
-
-// sigaa/cli.py's add_parser order, which `-h` lists and invalid-choice errors name.
-const COMMAND_ORDER = [
-  "login", "init", "sync", "classes", "grades", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
-  "deadlines", "ics", "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "news", "materials",
-  "attendance", "plan", "classmates", "whatsnew", "watch", "onboard",
-];
+const GLOBAL_OPTIONS: OptionSpec[] = [value("--user"), value("--db")];
 
 interface PortedCommand {
   spec: CommandSpec;
@@ -40,80 +31,44 @@ interface PortedCommand {
 }
 
 const PORTED: PortedCommand[] = [
-  {
-    spec: {
-      name: "classes", help: "list classes from the store",
-      options: [
-        flag("--schedule", "decode schedule codes"), flag("--professors", "show each class's teachers"),
-        value("--professor", { help: "only classes taught by a teacher whose name contains this text" }), JSON_FLAG,
-      ],
-    },
-    capability: Capability.PORTAL, run: store.classes,
-  },
-  {
-    spec: {
-      name: "grades", help: "list grades from the store",
-      options: [
-        value("--semester", { help: "filter by semester, e.g. 2025.1" }),
-        value("--class", { dest: "klass", help: "show one class's per-turma grade breakdown" }), JSON_FLAG,
-      ],
-    },
-    capability: Capability.GRADES, run: store.grades,
-  },
-  { spec: { name: "deadlines", help: "list assessment/task deadlines from the store", options: [CLASS_FILTER, JSON_FLAG] }, capability: Capability.PORTAL, run: store.deadlines },
-  { spec: { name: "ics", help: "export classes + deadlines as an .ics calendar", options: [value("--out", { help: "output file (default: stdout)" })] }, capability: Capability.CALENDAR, run: store.ics },
-  { spec: { name: "news", help: "list news from the store", options: [CLASS_FILTER, flag("--unread"), flag("--mark-seen"), JSON_FLAG] }, capability: Capability.NEWS, run: store.news },
-  {
-    spec: {
-      name: "materials", help: "list class materials; download with --download/--download-all",
-      options: [
-        CLASS_FILTER, value("--kind", { choices: ["file", "link"], help: "filter by kind" }),
-        value("--download", { metavar: "ID", help: "download one material by id (networked)" }),
-        flag("--download-all", "download all file materials (networked)"),
-        value("--dir", { default: ".", help: "output directory for downloads (default: .)" }), JSON_FLAG,
-      ],
-    },
-    capability: Capability.MATERIALS, run: store.materials,
-  },
-  { spec: { name: "whatsnew", help: "everything unseen: news, materials, deadlines, grades", options: [flag("--mark-seen", "clear items after showing them"), JSON_FLAG] }, capability: null, run: store.whatsnew },
+  { spec: { name: "classes", help: "list classes from the store", options: [flag("--schedule"), flag("--professors"), value("--professor"), JSON_FLAG] }, capability: Capability.PORTAL, run: store.classes },
+  { spec: { name: "grades", help: "list grades from the store", options: [value("--semester"), value("--class", "klass"), JSON_FLAG] }, capability: Capability.GRADES, run: store.grades },
+  { spec: { name: "deadlines", help: "list assessment/task deadlines from the store", options: [value("--class", "klass"), JSON_FLAG] }, capability: Capability.PORTAL, run: store.deadlines },
+  { spec: { name: "ics", help: "export classes + deadlines as an .ics calendar", options: [value("--out")] }, capability: Capability.CALENDAR, run: store.ics },
+  { spec: { name: "news", help: "list news from the store", options: [value("--class", "klass"), flag("--unread"), flag("--mark-seen"), JSON_FLAG] }, capability: Capability.NEWS, run: store.news },
+  { spec: { name: "materials", help: "list class materials from the store", options: [value("--class", "klass"), value("--kind", undefined, ["file", "link"]), value("--download"), flag("--download-all"), value("--dir"), JSON_FLAG] }, capability: Capability.MATERIALS, run: store.materials },
+  { spec: { name: "whatsnew", help: "everything unseen: news, materials, deadlines, grades", options: [flag("--mark-seen"), JSON_FLAG] }, capability: null, run: store.whatsnew },
 ];
 
 interface LiveCommandEntry {
   spec: CommandSpec;
+  validate?: (values: ParsedValues) => void;
   run: live.LiveCommand;
 }
 
 const LIVE: LiveCommandEntry[] = [
-  { spec: { name: "sync", help: "fetch SIGAA and persist new news", description: live.SYNC_DESCRIPTION, options: live.SYNC_OPTIONS }, run: live.syncCommand },
-  {
-    spec: {
-      name: "watch", help: "sync and emit change events (for cron, systemd, notification bridges)",
-      description: live.WATCH_DESCRIPTION, options: live.WATCH_OPTIONS, exclusive: live.WATCH_EXCLUSIVE,
-    },
-    run: live.watchCommand,
-  },
+  { spec: { name: "sync", help: "fetch SIGAA and persist new news", options: live.SYNC_OPTIONS }, run: live.syncCommand },
+  { spec: { name: "watch", help: "sync and emit change events (for cron, systemd, notification bridges)", options: live.WATCH_OPTIONS }, validate: live.validateWatchValues, run: live.watchCommand },
 ];
 
-const INSTITUTION_OPTION = value("--institution", { help: "institution key" });
+// Reference commands that have no TypeScript port yet: named so they fail
+// explicitly instead of looking like typos or succeeding with nothing.
+const NOT_PORTED: string[] = [];
+
 const SETUP_SPECS: CommandSpec[] = [
-  { name: "login", help: "store password in keychain and verify", options: [INSTITUTION_OPTION] },
-  { name: "init", help: "interactive first-run setup wizard", options: [INSTITUTION_OPTION] },
+  { name: "login", help: "store password in keychain and verify", options: [value("--institution")] },
+  { name: "init", help: "interactive first-run setup wizard", options: [value("--institution")] },
 ];
 
-function program(): ProgramSpec {
-  const commands = [
+function commandSpecs(): CommandSpec[] {
+  return [
     ...SETUP_SPECS,
     ...PORTED.map(command => command.spec),
     ...LIVE.map(command => command.spec),
     ...LIVE_COMMANDS.map(command => command.spec),
     ONBOARD_SPEC,
-  ].sort((left, right) => COMMAND_ORDER.indexOf(left.name) - COMMAND_ORDER.indexOf(right.name));
-  return { prog: PROGRAM, description: DESCRIPTION, options: GLOBAL_OPTIONS, commands };
-}
-
-/** argparse wraps help to shutil.get_terminal_size(), which asks stdout even for errors printed to stderr. */
-function helpColumns(): number {
-  return terminalColumns(process.env.COLUMNS, process.stdout.isTTY ? process.stdout.columns : undefined);
+    ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
+  ];
 }
 
 function localToday() {
@@ -143,40 +98,45 @@ async function runLive(command: LiveCommandEntry, global: ParsedValues, values: 
 }
 
 function main(argv: string[]): number | Promise<number> {
-  const spec = program();
-  const columns = helpColumns();
+  const specs = commandSpecs();
   const out = (text: string) => process.stdout.write(text);
   const err = (text: string) => process.stderr.write(text);
-  // `parser.print_help()`, which the reference prints when no command ran.
-  const printHelp = () => out(formatProgramHelp(spec, columns));
   let parsed: ParsedArgs;
   try {
-    parsed = parseCommandLine(argv, spec, columns);
+    parsed = parseCommandLine(argv, GLOBAL_OPTIONS, specs);
+    if (!parsed.help) LIVE.find(candidate => candidate.spec.name === parsed.command)?.validate?.(parsed.values);
   } catch (error) {
-    if (!(error instanceof ParserExit)) throw error;
-    out(error.stdout);
-    err(error.stderr);
-    return error.status;
+    if (!(error instanceof UsageError)) throw error;
+    err(`${usage(PROGRAM, GLOBAL_OPTIONS, specs)}\n${PROGRAM}: error: ${error.message}\n`);
+    return EXIT_USAGE;
+  }
+  if (parsed.help) {
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+    return 0;
+  }
+  if (parsed.command && NOT_PORTED.includes(parsed.command)) {
+    err(`${PROGRAM}: command '${parsed.command}' is not ported to TypeScript yet; use the Python \`sigaa\`\n`);
+    return EXIT_USAGE;
   }
   const liveCommand = LIVE.find(candidate => candidate.spec.name === parsed.command);
   if (liveCommand) return runLive(liveCommand, parsed.global, parsed.values, out, err);
   if (parsed.command === ONBOARD_SPEC.name) {
     const code = runOnboard(parsed, { out, err }, PROGRAM);
     if (code !== null) return code;
-    printHelp();
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
     return EXIT_FAILURE;
   }
   const networked = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
   if (networked) {
     return runLiveCommand(networked, parsed, { out, err }).then(code => {
       if (code !== null) return code;
-      printHelp();
+      out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
       return EXIT_FAILURE;
     });
   }
   const command = PORTED.find(candidate => candidate.spec.name === parsed.command);
   if (!command && !SETUP_COMMANDS.includes(parsed.command ?? "")) {
-    printHelp();
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
     return EXIT_FAILURE;
   }
 

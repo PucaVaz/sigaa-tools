@@ -47,19 +47,19 @@ try {
   execFileSync("npm", install, { cwd: prefix, stdio: "ignore" });
   const bin = name => join(prefix, "node_modules", ".bin", name);
 
-  const helpRun = spawnSync(bin("sigaa-ts"), ["--help"], { env: childEnv, encoding: "utf8" });
-  check("sigaa-ts --help", helpRun.status === 0 && helpRun.stdout.startsWith("usage: sigaa-ts"));
-  const classes = spawnSync(bin("sigaa-ts"), ["classes", "--json"], { env: childEnv, encoding: "utf8" });
-  check("sigaa-ts classes --json on a new store", classes.status === 0 && classes.stdout === "[]\n", classes.stderr.trim());
-  const cra = spawnSync(bin("sigaa-ts"), ["cra"], { env: childEnv, encoding: "utf8" });
-  check("sigaa-ts cra without credentials fails cleanly", cra.status === 1 && /missing credentials/.test(cra.stderr));
+  const helpRun = spawnSync(bin("sigaa"), ["--help"], { env: childEnv, encoding: "utf8" });
+  check("sigaa --help", helpRun.status === 0 && helpRun.stdout.startsWith("usage: sigaa "));
+  const classes = spawnSync(bin("sigaa"), ["classes", "--json"], { env: childEnv, encoding: "utf8" });
+  check("sigaa classes --json on a new store", classes.status === 0 && classes.stdout === "[]\n", (classes.stderr ?? String(classes.error)).trim());
+  const cra = spawnSync(bin("sigaa"), ["cra"], { env: childEnv, encoding: "utf8" });
+  check("sigaa cra without credentials fails cleanly", cra.status === 1 && /missing credentials/.test(cra.stderr));
 
   const sdk = join(prefix, "node_modules", "@modelcontextprotocol", "sdk", "dist", "esm", "client");
   const { Client } = await import(pathToFileURL(join(sdk, "index.js")).href);
   const { StdioClientTransport } = await import(pathToFileURL(join(sdk, "stdio.js")).href);
   const listTools = async extra => {
     const client = new Client({ name: "pack-smoke", version: "0" });
-    await client.connect(new StdioClientTransport({ command: bin("sigaa-mcp-ts"), env: { ...childEnv, ...extra } }));
+    await client.connect(new StdioClientTransport({ command: bin("sigaa-mcp"), env: { ...childEnv, ...extra } }));
     try {
       const tools = (await client.listTools()).tools.map(tool => tool.name);
       const schedule = await client.callTool({ name: "sigaa_list_classes", arguments: {} });
@@ -69,10 +69,10 @@ try {
     }
   };
   const local = await listTools({});
-  check("sigaa-mcp-ts lists tools", local.tools[0] === "sigaa_list_classes" && local.tools.at(-1) === "sigaa_sync", `${local.tools.length} tools`);
-  check("sigaa-mcp-ts answers a store tool", !local.scheduleError);
+  check("sigaa-mcp lists tools", local.tools[0] === "sigaa_list_classes" && local.tools.at(-1) === "sigaa_sync", `${local.tools.length} tools`);
+  check("sigaa-mcp answers a store tool", !local.scheduleError);
   const hosted = await listTools({ SIGAA_MODE: "hosted" });
-  check("sigaa-mcp-ts hosted mode withholds the download tools", local.tools.length - hosted.tools.length === HOSTED_HIDDEN_COUNT);
+  check("sigaa-mcp hosted mode withholds the download tools", local.tools.length - hosted.tools.length === HOSTED_HIDDEN_COUNT);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

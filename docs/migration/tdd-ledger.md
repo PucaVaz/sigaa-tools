@@ -35,3 +35,13 @@
 - Onboard probe/report over captures: RED 1/1 with handler stubbed; GREEN 2/2.
 - Merge: `sigaa_sync` converted to a ToolSpec in the shared registry (exact pydantic schema); the tool-list tolerance for it removed and the full list compared with Python (GREEN 7/7).
 - Regression at slice end: 416 tests, 415 pass, 1 skipped (live CUDA); lint/typecheck pass.
+2026-12-11, slice 7 (`migration/12-readiness`).
+- Pack smoke (`scripts/pack-smoke.mjs`): written with its checks; all 6 pass on the installed tarball (no RED: it guards packaging, not new behavior).
+- Real-store regression: `sqlite3 <store> ".backup"` into a chmod-700 temp dir, `node dist/tests/support/parity-cli.js <copy>` -> 44/44 cases identical; copy deleted.
+- Final: `SIGAA_REFERENCE_PYTHON=… npm test` 416 tests, 415 pass, 1 skipped (live CUDA, no NVIDIA device); lint and typecheck pass; `git diff --stat 56cfa26 -- sigaa pyproject.toml uv.lock .github` empty.
+2026-12-11, live verification (`migration/12-readiness`).
+- SIPAC session cookie (`packages/sigaa-client/src/sipac.ts`): a live `sipac process`/`sipac search` failed in TS only (404 at `/public/public/`) because no cookies were kept. RED: new `tests/integration/sipac-client.test.ts` case (server sets `JSESSIONID` on the form GET) failed with cookies `[undefined, undefined, undefined]`; GREEN after adding a per-client `CookieJar`: 25/25 in the file, and live `sipac process` and `sipac search --page 2` identical to Python.
+
+- getpass echo (`apps/cli/src/terminal.ts`): a live interactive `login` on a real terminal showed the typed password in TS only, because the prompt was written before echo was turned off. RED: new pty test in `tests/integration/login.test.ts` (driven through `tests/support/pty_drive.py`, answers typed the moment each prompt appears) failed with "the password was echoed to the terminal" 3/3 runs; GREEN after turning echo off before writing the prompt, as `getpass.unix_getpass` does: 6/6 in the file, 3 consecutive runs; live interactive `login` (null keyring, nothing stored) then byte-identical to Python.
+2026-12-11, slice 8 (`migration/13-finish`).
+- Bin cutover (`package.json` bins, CLI `PROGRAM`, MCP startup error prefix): `scripts/pack-smoke.mjs` changed first to drive `sigaa`/`sigaa-mcp`. RED: `npm run smoke:pack -- --cache <offline cache>` failed 3 checks (`sigaa` ENOENT in the installed prefix, MCP spawn ENOENT). GREEN: 6/6 smoke checks; `npm test` 417 pass, 1 skipped (live CUDA). Installed only into the smoke's temp prefix.
