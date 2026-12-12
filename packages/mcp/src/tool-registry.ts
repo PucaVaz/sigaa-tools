@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { pyJsonDumps } from "../../core/src/domain/py-json.js";
+import { validateArguments } from "./arguments.js";
 
 // The tool surface of sigaa/mcp_server.py with FastMCP's wire format: lists and
 // strings come back as {result} structured content plus one text block per
@@ -114,27 +115,10 @@ export function pythonOutputSchema(spec: ToolSpec): Record<string, unknown> | un
   return { properties: { result }, required: ["result"], title: `${spec.name}Output`, type: "object" };
 }
 
-function zodParam(param: ToolParam): z.ZodTypeAny {
-  let schema: z.ZodTypeAny = param.enum
-    ? z.enum(param.enum as [string, ...string[]])
-    : param.type === "string" ? z.string() : param.type === "boolean" ? z.boolean() : z.number().int();
-  if (param.nullable) schema = schema.nullable();
-  if ("default" in param) schema = schema.optional();
-  return schema;
-}
-
 const OUTPUT_SHAPES: Record<Exclude<ToolOutput, "none">, z.ZodRawShape> = {
   list: { result: z.array(z.record(z.unknown())) },
   string: { result: z.string() },
 };
-
-function withDefaults(spec: ToolSpec, args: ToolArgs): ToolArgs {
-  const filled: ToolArgs = { ...args };
-  for (const param of spec.params) {
-    if (filled[param.name] === undefined && "default" in param) filled[param.name] = param.default;
-  }
-  return filled;
-}
 
 /**
  * The description FastMCP derives from a docstring: the first line as written,
@@ -148,17 +132,19 @@ export function docstringDescription(text: string): string {
 }
 
 export function registerToolSpec(server: McpServer, spec: ToolSpec): void {
-  const shape = Object.fromEntries(spec.params.map(param => [param.name, zodParam(param)]));
+  // The SDK's strict Zod primitives reject inputs the Python server coerces.
+  // Preserve raw JSON here; validate it once using the reference's rules.
+  const shape = Object.fromEntries(spec.params.map(param => [param.name, z.unknown().optional()]));
   const callback = async (args: ToolArgs): Promise<ToolResult> => {
     try {
-      return await spec.run(withDefaults(spec, args ?? {}));
+      return await spec.run(validateArguments(spec, args ?? {}));
     } catch (error) {
       return errorResult(spec.name, error);
     }
   };
   server.registerTool(spec.name, {
     description: docstringDescription(spec.description),
-    inputSchema: z.object(shape) as never,
+    inputSchema: z.object(shape).passthrough() as never,
     outputSchema: spec.output === "none" ? undefined : OUTPUT_SHAPES[spec.output],
   }, callback as never);
 }
