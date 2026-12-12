@@ -213,7 +213,7 @@ test("unsupported institutions are refused like the reference, as text and JSON"
   await assertCliParity(t, { env: { institution: "ufcg" }, commands });
 });
 
-test("usage errors exit like the reference", async t => {
+test("usage errors print and exit like the reference", async t => {
   const python = referencePython();
   if (!python) {
     t.skip("SIGAA_REFERENCE_PYTHON not configured");
@@ -227,5 +227,5 @@ test("usage errors exit like the reference", async t => {
   const ports = { sigaa: 0, sipac: 0 };
   const reference = await runSide("python", python, { commands, withPassword: false }, ports);
   const candidate = await runSide("typescript", python, { commands, withPassword: false }, ports);
-  assert.deepStrictEqual(candidate.results.map(result => result.status), reference.results.map(result => result.status));
+  assert.deepStrictEqual(candidate.results, reference.results);
 });

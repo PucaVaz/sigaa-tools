@@ -1,7 +1,7 @@
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -16,8 +16,10 @@ export type Side = "python" | "typescript";
 export interface CliStep {
   args: string[];
   institution?: string;
-  /** Compare stdout and stderr byte for byte; off for usage errors, whose text differs by parser. */
+  /** Compare stdout and stderr byte for byte. */
   compareOutput?: boolean;
+  /** Terminal width both sides see through COLUMNS; argparse wraps help to it. */
+  columns?: number;
 }
 
 export interface CliCase {
@@ -48,6 +50,9 @@ export interface Mismatch {
 }
 
 const STORE_FILE = "sigaa.db";
+// argparse sizes help from COLUMNS (80 when unset and stdout is not a tty);
+// pinned so a developer's environment never changes the compared bytes.
+const DEFAULT_COLUMNS = 80;
 const UNREAD_TABLES = ["news", "material", "deadline", "turma_grade", "attendance"];
 
 export const STORE_CLI_CASES: CliCase[] = [
@@ -85,10 +90,51 @@ export const STORE_CLI_CASES: CliCase[] = [
   { name: "ufcg refuses classes", steps: [{ args: ["classes"], institution: "ufcg", compareOutput: true }] },
   { name: "ufcg refuses classes as JSON", steps: [{ args: ["classes", "--json"], institution: "ufcg", compareOutput: true }] },
   { name: "ufcg still reads whatsnew", steps: [{ args: ["whatsnew", "--json"], institution: "ufcg", compareOutput: true }] },
-  { name: "unknown flag", steps: [{ args: ["classes", "--bogus"] }] },
-  { name: "invalid kind", steps: [{ args: ["materials", "--kind", "video"] }] },
-  { name: "global flag after command", steps: [{ args: ["news", "--db", "x.db"] }] },
-  { name: "no command", steps: [{ args: [] }] },
+  { name: "unknown flag", steps: [{ args: ["classes", "--bogus"], compareOutput: true }] },
+  { name: "invalid kind", steps: [{ args: ["materials", "--kind", "video"], compareOutput: true }] },
+  { name: "global flag after command", steps: [{ args: ["news", "--db", "x.db"], compareOutput: true }] },
+  { name: "no command", steps: [{ args: [], compareOutput: true }] },
+];
+
+// Every command and sub-command of the reference parser, in its order.
+const COMMANDS = [
+  "login", "init", "sync", "classes", "grades", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
+  "deadlines", "ics", "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "news", "materials",
+  "attendance", "plan", "classmates", "whatsnew", "watch", "onboard",
+];
+const SUBCOMMANDS: Record<string, string[]> = {
+  sipac: ["process", "search"],
+  onboard: ["login-probe", "capture", "probe", "init", "check", "report"],
+};
+// Narrow, default and wide terminals: each wraps usage and help differently.
+const HELP_WIDTHS = [40, 80, 132];
+
+const HELP_COMMAND_LINES: string[][] = [
+  ["-h"], ["--help"],
+  ...COMMANDS.flatMap(command => [
+    [command, "-h"],
+    ...(SUBCOMMANDS[command] ?? []).map(sub => [command, sub, "-h"]),
+  ]),
+];
+
+// Each fails in the parser, before any command runs, so no store or network is touched.
+const USAGE_ERROR_LINES: string[][] = [
+  [], ["bogus"], ["bogus", "-h"], ["-h", "bogus"], ["--user"], ["--user", "someone"], ["--us", "x"],
+  ["classes", "--bogus"], ["classes", "extra"], ["classes", "-x"], ["classes", "--json=1"], ["classes", "-h", "--bogus"],
+  ["news", "--db", "x.db"], ["materials", "--kind", "video"], ["materials", "--kind"], ["attendance"],
+  ["attendance", "--class"], ["classmates"], ["sipac"], ["sipac", "bogus"], ["sipac", "process"], ["sipac", "search"],
+  ["sipac", "search", "--name", "a", "--identifier", "1"], ["sipac", "search", "--name", "a", "--page", "x"],
+  ["curriculum", "--period", "x"], ["curriculum", "--status", "nope"], ["curriculum", "--re"], ["matricula", "--select"],
+  ["watch", "--interval", "5d"], ["watch", "--json", "--jsonl"], ["watch", "--js"], ["onboard"], ["onboard", "bogus"],
+  ["onboard", "init"], ["onboard", "report"], ["onboard", "check"], ["historico", "--out"],
+];
+
+/** `-h` of every command at several widths, and usage errors, byte for byte. */
+export const HELP_CLI_CASES: CliCase[] = [
+  ...HELP_WIDTHS.flatMap(columns => HELP_COMMAND_LINES.map(args => ({
+    name: `COLUMNS=${columns} ${args.join(" ")}`, steps: [{ args, columns, compareOutput: true }],
+  }))),
+  ...USAGE_ERROR_LINES.map(args => ({ name: `usage: ${args.join(" ") || "(no command)"}`, steps: [{ args, compareOutput: true }] })),
 ];
 
 export const STORE_MCP_CASES: McpCase[] = [
@@ -145,16 +191,27 @@ export interface ParityOptions {
   store: string;
   cliCases?: CliCase[];
   mcpCases?: McpCase[];
+  /** CLI cases run at once; each has its own sandboxes, so they never share state. */
+  concurrency?: number;
 }
 
 export async function runParity(options: ParityOptions): Promise<{ checked: number; mismatches: Mismatch[] }> {
   const mismatches: Mismatch[] = [];
   let checked = 0;
-  for (const cliCase of options.cliCases ?? STORE_CLI_CASES) {
+  const cliCases = options.cliCases ?? STORE_CLI_CASES;
+  const details: (string | null)[] = new Array(cliCases.length).fill(null);
+  let next = 0;
+  const worker = async () => {
+    while (next < cliCases.length) {
+      const index = next++;
+      details[index] = await compareCliCase(options, cliCases[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: options.concurrency ?? 1 }, worker));
+  cliCases.forEach((cliCase, index) => {
     checked++;
-    const detail = compareCliCase(options, cliCase);
-    if (detail) mismatches.push({ name: `cli: ${cliCase.name}`, detail });
-  }
+    if (details[index]) mismatches.push({ name: `cli: ${cliCase.name}`, detail: details[index] });
+  });
   for (const mcpCase of options.mcpCases ?? STORE_MCP_CASES) {
     checked++;
     const detail = await compareMcpCase(options, mcpCase);
@@ -175,8 +232,9 @@ function sandbox(source: string): Sandbox {
   return { dir, store };
 }
 
-function environment(side: Side, box: Sandbox, institution = "ufpb"): Record<string, string> {
+function environment(side: Side, box: Sandbox, institution = "ufpb", columns = DEFAULT_COLUMNS): Record<string, string> {
   const env: Record<string, string> = {
+    COLUMNS: String(columns),
     PATH: process.env.PATH ?? "",
     HOME: box.dir,
     SIGAA_DB: box.store,
@@ -191,22 +249,35 @@ function environment(side: Side, box: Sandbox, institution = "ufpb"): Record<str
   return env;
 }
 
-export function runCli(side: Side, python: string, box: Sandbox, step: CliStep): CliResult {
+const CLI_TIMEOUT_MS = 30_000;
+
+export function runCli(side: Side, python: string, box: Sandbox, step: CliStep): Promise<CliResult> {
   const args = step.args.map(arg => arg.replace("{store}", box.store));
   const command = side === "python" ? python : process.execPath;
   const prefix = side === "python" ? ["-m", "sigaa.cli"] : [resolve("dist/apps/cli/src/main.js")];
-  const result = spawnSync(command, [...prefix, ...args], {
-    env: environment(side, box, step.institution), encoding: "utf8", timeout: 30_000,
+  const child = spawn(command, [...prefix, ...args], {
+    env: environment(side, box, step.institution, step.columns), timeout: CLI_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"],
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  return new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("close", status => done({
+      status, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8"),
+    }));
+  });
 }
 
-function compareCliCase(options: ParityOptions, cliCase: CliCase): string | null {
+async function compareCliCase(options: ParityOptions, cliCase: CliCase): Promise<string | null> {
   const boxes = { python: sandbox(options.store), typescript: sandbox(options.store) };
   try {
     for (const [index, step] of cliCase.steps.entries()) {
-      const reference = runCli("python", options.python, boxes.python, step);
-      const candidate = runCli("typescript", options.python, boxes.typescript, step);
+      const [reference, candidate] = await Promise.all([
+        runCli("python", options.python, boxes.python, step),
+        runCli("typescript", options.python, boxes.typescript, step),
+      ]);
       const where = `step ${index + 1}`;
       if (reference.status !== candidate.status) {
         return `${where}: exit ${candidate.status} != reference ${reference.status}`;
