@@ -25,8 +25,8 @@
     "typescript": "5.9.3"
   },
   "bin": {
-    "sigaa-ts": "dist/apps/cli/src/main.js",
-    "sigaa-mcp-ts": "dist/apps/mcp-local/src/main.js"
+    "sigaa": "dist/apps/cli/src/main.js",
+    "sigaa-mcp": "dist/apps/mcp-local/src/main.js"
   },
   "files": [
     "dist/apps",
