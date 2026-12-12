@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { type MockUfpbOptions, PORTAL_ACTION_PATH, requestTo, startMockUfpb } from "../mock-ufpb/server.js";
 import { readFixture } from "../support/parser-parity.js";
 import { referencePython } from "../support/reference-python.js";
+import { pristineRegistry } from "../support/pristine-registry.js";
 import {
   type CliResult,
   type FileSnapshot,
@@ -340,8 +341,11 @@ test("onboard init writes a TypeScript provider into the checkout and prints its
   const box = sandbox();
   try {
     const registry = "packages/sigaa-client/src/institutions/registry.ts";
+    const coreTable = "packages/core/src/domain/capabilities.ts";
     mkdirSync(join(box.work, "packages/sigaa-client/src/institutions"), { recursive: true });
-    writeFileSync(join(box.work, registry), readFileSync(resolve(registry)));
+    mkdirSync(join(box.work, "packages/core/src/domain"), { recursive: true });
+    writeFileSync(join(box.work, registry), pristineRegistry());
+    writeFileSync(join(box.work, coreTable), readFileSync(resolve(coreTable)));
     const env = liveEnv("typescript", box, { credentials: null });
     const created = await runCli("typescript", "", box, ["onboard", "init", "example", "--host", "https://sigaa.example.edu"], env);
     assert.deepEqual(created, { status: 0, stdout: "<sandbox>/work/packages/sigaa-client/src/institutions/example.ts\n", stderr: "" });
