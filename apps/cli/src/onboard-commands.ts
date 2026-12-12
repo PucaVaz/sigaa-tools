@@ -16,6 +16,9 @@ import { pyJsonDumps } from "../../../packages/core/src/domain/py-json.js";
 import { HTTPError } from "../../../packages/sigaa-client/src/http/client.js";
 import { AuthError } from "../../../packages/sigaa-client/src/http/session.js";
 import { capture, ReadOnlyViolation } from "../../../packages/sigaa-client/src/onboard/capture.js";
+import { defaultInstitution } from "../../../packages/credentials/src/settings.js";
+import { getInstitution } from "../../../packages/sigaa-client/src/institutions/registry.js";
+import { loginProbe } from "../../../packages/sigaa-client/src/onboard/login-probe.js";
 import { probe } from "../../../packages/sigaa-client/src/onboard/probe.js";
 import { report } from "../../../packages/sigaa-client/src/onboard/report.js";
 import type { CommandSpec, OptionSpec, ParsedArgs } from "./args.js";
@@ -34,7 +37,8 @@ const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ 
 const flag = (name: string): OptionSpec => ({ name, takesValue: false });
 const JSON_FLAG = flag("--json");
 
-const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["login-probe", "init", "check"]);
+const NOT_PORTED_SUBCOMMANDS: ReadonlySet<string> = new Set(["init", "check"]);
+const INSTITUTION = value("--institution");
 
 export const ONBOARD_SPEC: CommandSpec = {
   name: "onboard",
@@ -42,29 +46,23 @@ export const ONBOARD_SPEC: CommandSpec = {
   options: [],
   subcommands: [
     {
-      name: "login-probe",
-      help: "fingerprint a public login form; does not log in",
-      options: [value("--institution"), value("--url", { help: "public HTTPS login page for an unregistered institution" }), JSON_FLAG],
+      name: "login-probe", help: "fingerprint a public login form; does not log in",
+      options: [INSTITUTION, value("--url", { help: "public HTTPS login page for an unregistered institution" }), JSON_FLAG],
     },
     {
-      name: "capture",
-      help: "capture private raw pages from the selected account",
-      options: [value("--institution"), value("--out", { default: "captures" }), flag("--include-matricula"), JSON_FLAG],
+      name: "capture", help: "capture private raw pages from the selected account",
+      options: [INSTITUTION, value("--out", { default: "captures" }), flag("--include-matricula"), JSON_FLAG],
     },
-    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), value("--institution"), JSON_FLAG] },
+    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), INSTITUTION, JSON_FLAG] },
     {
-      name: "init",
-      help: "scaffold an unsupported institution provider",
-      positionals: [{ name: "key" }],
-      options: [value("--host", { required: true })],
+      name: "init", help: "scaffold an unsupported institution provider",
+      positionals: [{ name: "key" }], options: [value("--host", { required: true })],
     },
     {
-      name: "check",
-      help: "scan private data, run tests and lint, check probe",
+      name: "check", help: "scan private data, run tests and lint, check probe",
       options: [
         value("--from", { dest: "source", required: true }),
-        value("--explanations", { help: "JSON feature-to-explanation mapping" }),
-        JSON_FLAG,
+        value("--explanations", { help: "JSON feature-to-explanation mapping" }), JSON_FLAG,
         value("--base", { help: "Git ref for scanning committed changes (default: origin/main)" }),
       ],
     },
@@ -107,6 +105,13 @@ function printProbe(directory: string, io: LiveIo): number {
   return Number(result.features.some(row => UNRESOLVED.has(row.status)));
 }
 
+const runLoginProbe: Handler = async (parsed, io) => {
+  const key = (parsed.values.institution as string | undefined) || defaultInstitution(configContext(processConfig(io.err)));
+  const { result, recognized } = await loginProbe(getInstitution(key).profile, parsed.values.url as string | undefined);
+  io.out(`${pyJsonDumps(result, { indent: 2 })}\n`);
+  return recognized ? 0 : EXIT_FAILURE;
+};
+
 const runCapture: Handler = async (parsed, io) => {
   const [directory, manifest] = await capture(settingsFor(parsed, io), {
     output: parsed.values.out as string,
@@ -137,6 +142,7 @@ const runReport: Handler = (parsed, io) => {
 };
 
 const HANDLERS: Readonly<Record<string, Handler>> = {
+  "login-probe": runLoginProbe,
   capture: runCapture,
   probe: runProbe,
   report: runReport,

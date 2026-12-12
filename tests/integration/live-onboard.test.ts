@@ -138,6 +138,8 @@ const STAMP = "<stamp>";
 interface LiveScenario {
   mock?: MockUfpbOptions;
   withPassword?: boolean;
+  /** Leave the providers on their real hosts: for commands refused before any request. */
+  realOrigin?: boolean;
   /** Prepare the working directory before the commands run. */
   setup?: (work: string) => void;
   commands: string[][];
@@ -187,7 +189,7 @@ async function runLiveSide(side: Side, python: string, scenario: LiveScenario, p
     box = sandbox();
     scenario.setup?.(box.work);
     const credentials = scenario.withPassword === false ? { username: USERNAME } : { username: USERNAME, password };
-    const env = liveEnv(side, box, { credentials, origin: mock.origin });
+    const env = liveEnv(side, box, { credentials, origin: scenario.realOrigin ? undefined : mock.origin });
     const results: CliResult[] = [];
     for (const args of scenario.commands) results.push(await runCli(side, python, box, args, env));
     return normalizeRun({ results, files: snapshot(box.work) });
@@ -276,5 +278,39 @@ test("capture refusals match the reference: credentials, login, destination", as
   if (linked) {
     assert.deepEqual(linked.results.map(result => result.status), [0, 1, 0]);
     assert.equal(linked.results[1].stderr, "ValueError: capture path cannot contain symlinks\n");
+  }
+});
+
+// --- login-probe ---------------------------------------------------------------
+
+test("onboard login-probe matches the reference against the mock", async t => {
+  const reference = await assertLiveParity(t, { commands: [["onboard", "login-probe"], ["onboard", "login-probe", "--json", "--institution", "ufpb"]] });
+  if (reference) {
+    assert.equal(reference.results[0].status, 0, reference.results[0].stderr);
+    assert.match(reference.results[0].stdout, /"strategy": "jsf-logon"/);
+  }
+  const formless = await assertLiveParity(t, { mock: { pages: { logon: "portal.html" } }, commands: [["onboard", "login-probe"]] });
+  if (formless) assert.equal(formless.results[0].status, 1);
+  const failed = await assertLiveParity(t, {
+    mock: { faults: [{ match: requestTo("GET", "/sigaa/logon.jsf"), kind: "500" }] },
+    commands: [["onboard", "login-probe"]],
+  });
+  if (failed) assert.match(failed.results[0].stderr, /^httpx\.HTTPStatusError: Server error '500/);
+});
+
+test("onboard login-probe refuses unsafe URLs and unknown institutions before any request", async t => {
+  const reference = await assertLiveParity(t, {
+    realOrigin: true,
+    commands: [
+      ["onboard", "login-probe", "--url", "http://sigaa.example.invalid/sigaa/logon.jsf"],
+      ["onboard", "login-probe", "--url", "https://user:secret@sigaa.example.invalid/"],
+      ["onboard", "login-probe", "--url", "https://sigaa.example.invalid:8443/"],
+      ["onboard", "login-probe", "--institution", "ufcg", "--url", "ftp://sigaa.example.invalid/"],
+      ["onboard", "login-probe", "--institution", "nope"],
+    ],
+  });
+  if (reference) {
+    assert.ok(reference.results.every(result => result.status === 1 && result.stdout === ""));
+    assert.match(reference.results[0].stderr, /^sigaa\.errors\.UnsafeUrlError: request blocked/);
   }
 });
