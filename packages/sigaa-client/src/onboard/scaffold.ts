@@ -30,6 +30,16 @@ const RESERVED_PREFIX = "auth_";
 const HTTPS_DEFAULT_PORT = 443;
 const MAX_PORT = 65535;
 const KEY_ERROR = "institution key must be a short Python module name";
+// The key becomes an `import * as <key>` binding in registry.ts (strict-mode ESM),
+// where Python only needs a module path, so these extra keys are refused here.
+const RESERVED_WORDS: ReadonlySet<string> = new Set([
+  "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do",
+  "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in",
+  "instanceof", "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static",
+  "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield",
+]);
+const TOP_LEVEL_IMPORT_RE = /^import (?:type )?(?:\* as (\w+)|\{([^}]*)\})/gm;
+const TOP_LEVEL_DECLARATION_RE = /^(?:export )?(?:const|let|var|function|class) (\w+)/gm;
 const HOST_ERROR = "host must be a plain HTTPS origin";
 
 const IMPORT_RE = /^import \* as ([a-z][a-z0-9_]*) from "\.\/([a-z][a-z0-9_]*)\.js";\n/gm;
@@ -167,6 +177,20 @@ function validHost(host: string): boolean {
   return port === null || port === HTTPS_DEFAULT_PORT;
 }
 
+/** Names the registry module declares at top level; a provider binding must not reuse one. */
+function declaredNames(registry: string): Set<string> {
+  const names = new Set<string>();
+  for (const [, namespace, specifiers] of registry.matchAll(TOP_LEVEL_IMPORT_RE)) {
+    if (namespace) names.add(namespace);
+    for (const specifier of (specifiers ?? "").split(",")) {
+      const local = specifier.trim().replace(/^type /, "").split(/\s+as\s+/).at(-1);
+      if (local) names.add(local);
+    }
+  }
+  for (const [, name] of registry.matchAll(TOP_LEVEL_DECLARATION_RE)) names.add(name);
+  return names;
+}
+
 /** The registry source with `key` imported and listed, both in module-name order. */
 function registeredSource(registry: string, key: string): string {
   const imports = [...registry.matchAll(IMPORT_RE)];
@@ -174,6 +198,9 @@ function registeredSource(registry: string, key: string): string {
   if (!imports.length || modules === null) throw new ValueError("the institution registry has no provider list to extend");
   const names = modules[1].split(",").map(name => name.trim()).filter(Boolean);
   if (names.includes(key) || imports.some(match => match[1] === key)) throw new ValueError("institution already exists");
+  if (declaredNames(registry).has(key)) {
+    throw new ValueError(`institution key ${pyRepr(key)} clashes with a name already declared in the registry`);
+  }
   const following = imports.find(match => compareCodePoints(match[2], key) > 0);
   const insertAt = following ? following.index : (imports.at(-1)?.index as number) + (imports.at(-1)?.[0].length as number);
   const line = `import * as ${key} from "./${key}.js";\n`;
@@ -202,6 +229,7 @@ function readSource(path: string): string {
 export function scaffold(root: string, key: string, host: string): string {
   if (!validKey(key)) throw new ValueError(KEY_ERROR);
   if (!validHost(host)) throw new ValueError(HOST_ERROR);
+  if (RESERVED_WORDS.has(key)) throw new ValueError(`institution key ${pyRepr(key)} is a reserved word in TypeScript`);
   const target = join(root, PROVIDERS_PATH, `${key}.ts`);
   if (existsSync(target)) throw new ValueError("institution already exists");
   const registryPath = join(root, REGISTRY_PATH);
