@@ -1,7 +1,6 @@
 /**
  * Offline, value-free parser diagnostics from immutable capture bodies.
- * Mirrors sigaa/onboard/probe.py; the feature inventory mirrors the parser
- * half of sigaa/onboard/features.py (capturing live pages is not ported).
+ * Mirrors sigaa/onboard/probe.py.
  */
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
@@ -10,56 +9,9 @@ import { join } from "node:path";
 import { ParseError } from "../../../core/src/domain/errors.js";
 import { LookupError, ValueError } from "../../../core/src/domain/python.js";
 import { getInstitution } from "../institutions/registry.js";
-import { parseAttendance } from "../parsers/attendance.js";
 import { pageFingerprint } from "../parsers/common.js";
-import { parseCurriculum } from "../parsers/curriculum.js";
-import { parseExtensionParticipations } from "../parsers/extensao.js";
-import { parseGrades, parseTurmaGrades } from "../parsers/grades.js";
-import { parseMaterials } from "../parsers/materials.js";
-import { parseOpenTurmas } from "../parsers/matricula.js";
-import { parseNewsBody, parseNewsList } from "../parsers/news.js";
-import { parseClassmates, parseProfessors } from "../parsers/participantes.js";
-import { parseCoursePlan } from "../parsers/plano.js";
-import { parseDeadlines, parseStudent, parseTurmas } from "../parsers/portal.js";
-import { parseTarefaBody } from "../parsers/tarefa.js";
-import { parseTarefaList } from "../parsers/tarefa-list.js";
-import { parseActivityTopics } from "../parsers/topicos.js";
-import { isTruthy, resolveVariant, type Variant } from "../parsers/variants.js";
-
-type Parser = ((html: string, ...args: never[]) => unknown) & { variants?: readonly Variant<never[], unknown>[] };
-
-interface Feature {
-  key: string;
-  parser: Parser;
-  needsTurma: boolean;
-  /** The parser returns a plain dict (task fields), not a model. */
-  returnsDict?: boolean;
-}
-
-const feature = (key: string, parser: unknown, needsTurma = false, returnsDict = false): Feature =>
-  ({ key, parser: parser as Parser, needsTurma, returnsDict });
-
-/** The single inventory, in sigaa/onboard/features.py's order. */
-export const FEATURES: readonly Feature[] = [
-  feature("student", parseStudent),
-  feature("turmas", parseTurmas),
-  feature("deadlines", parseDeadlines),
-  feature("grades", parseGrades),
-  feature("extension", parseExtensionParticipations),
-  feature("curriculum", parseCurriculum),
-  feature("turma_grades", parseTurmaGrades, true),
-  feature("attendance", parseAttendance, true),
-  feature("plan", parseCoursePlan, true),
-  feature("professors", parseProfessors, true),
-  feature("classmates", parseClassmates, true),
-  feature("materials", parseMaterials, true),
-  feature("news", parseNewsList, true),
-  feature("activity_topics", parseActivityTopics, true),
-  feature("task_list", parseTarefaList, true),
-  feature("news_body", (html: string) => parseNewsBody(html), true),
-  feature("task", parseTarefaBody, false, true),
-  feature("matricula", parseOpenTurmas),
-];
+import { isTruthy, resolveVariant } from "../parsers/variants.js";
+import { FEATURES } from "./features.js";
 
 const CAPTURE_STATUSES: ReadonlySet<string> = new Set(["unsupported", "nav_failed", "not_captured"]);
 

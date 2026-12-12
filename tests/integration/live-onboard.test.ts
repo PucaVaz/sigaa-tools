@@ -4,14 +4,27 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { type MockUfpbOptions, PORTAL_ACTION_PATH, requestTo, startMockUfpb } from "../mock-ufpb/server.js";
 import { readFixture } from "../support/parser-parity.js";
 import { referencePython } from "../support/reference-python.js";
-import { type CliResult, liveEnv, removeSandbox, runCli, sandbox, type Side, snapshot } from "../support/live-parity.js";
+import {
+  type CliResult,
+  type FileSnapshot,
+  liveEnv,
+  portOf,
+  removeSandbox,
+  runCli,
+  sandbox,
+  type Sandbox,
+  type Side,
+  snapshot,
+} from "../support/live-parity.js";
 
 interface CaptureEntry {
   feature: string;
@@ -114,13 +127,154 @@ test("onboard probe and report match the reference over local captures", async t
   }
 });
 
-test("unported onboard sub-commands fail explicitly", async () => {
-  const box = sandbox();
+
+// --- live capture against the mock UFPB ------------------------------------
+
+const USERNAME = "aluno.teste";
+// A capture directory is named after the UTC time it started, to the microsecond.
+const STAMP_RE = /\d{4}-\d{2}-\d{2}T\d{6}\.\d{6}Z/g;
+const STAMP = "<stamp>";
+
+interface LiveScenario {
+  mock?: MockUfpbOptions;
+  withPassword?: boolean;
+  /** Prepare the working directory before the commands run. */
+  setup?: (work: string) => void;
+  commands: string[][];
+}
+
+interface LiveRun {
+  results: CliResult[];
+  files: FileSnapshot[];
+}
+
+/**
+ * An uncaught exception's traceback reduced to what the TypeScript CLI prints:
+ * the exception lines after the indented stack frames.
+ */
+function exceptionLines(stderr: string): string {
+  const start = stderr.indexOf("Traceback (most recent call last):\n");
+  if (start === -1) return stderr;
+  const lines = stderr.slice(start).split("\n");
+  const lastFrame = lines.findLastIndex(line => line.startsWith("  "));
+  return stderr.slice(0, start) + lines.slice(lastFrame + 1).join("\n");
+}
+
+function withoutStamps(text: string): string {
+  return text.replace(STAMP_RE, STAMP);
+}
+
+/** Capture times are per run: normalize them in output, file names and JSON files. */
+function normalizeRun(run: LiveRun): LiveRun {
+  return {
+    results: run.results.map(result => ({ ...result, stdout: withoutStamps(result.stdout), stderr: withoutStamps(exceptionLines(result.stderr)) })),
+    files: run.files.map(file => ({
+      ...file,
+      name: withoutStamps(file.name),
+      content: file.name.endsWith(".json")
+        ? Buffer.from(withoutStamps(Buffer.from(file.content, "base64").toString("utf8"))).toString("base64")
+        : file.content,
+    })),
+  };
+}
+
+async function runLiveSide(side: Side, python: string, scenario: LiveScenario, ports: { sigaa: number }): Promise<LiveRun> {
+  const password = randomBytes(16).toString("base64url");
+  const mock = await startMockUfpb({ password, ...scenario.mock, port: ports.sigaa });
+  ports.sigaa = portOf(mock.origin);
+  let box: Sandbox | null = null;
   try {
-    const result = await runCli("typescript", "", box, ["onboard", "capture"], liveEnv("typescript", box, { credentials: null }));
-    assert.equal(result.status, 2);
-    assert.match(result.stderr, /onboard capture is not ported/);
+    box = sandbox();
+    scenario.setup?.(box.work);
+    const credentials = scenario.withPassword === false ? { username: USERNAME } : { username: USERNAME, password };
+    const env = liveEnv(side, box, { credentials, origin: mock.origin });
+    const results: CliResult[] = [];
+    for (const args of scenario.commands) results.push(await runCli(side, python, box, args, env));
+    return normalizeRun({ results, files: snapshot(box.work) });
   } finally {
-    removeSandbox(box);
+    if (box) removeSandbox(box);
+    await mock.close();
+  }
+}
+
+async function assertLiveParity(t: { skip: (message: string) => void }, scenario: LiveScenario): Promise<LiveRun | null> {
+  const python = referencePython();
+  if (!python) {
+    t.skip("SIGAA_REFERENCE_PYTHON not configured");
+    return null;
+  }
+  const ports = { sigaa: 0 };
+  const reference = await runLiveSide("python", python, scenario, ports);
+  const candidate = await runLiveSide("typescript", python, scenario, ports);
+  for (const [index, args] of scenario.commands.entries()) {
+    assert.deepStrictEqual(candidate.results[index], reference.results[index], `sigaa ${args.join(" ")}`);
+  }
+  assert.deepStrictEqual(candidate.files, reference.files, "written files");
+  return reference;
+}
+
+function gitInit(work: string, ignore?: string): void {
+  spawnSync("git", ["init", "-q", work], { stdio: "ignore" });
+  if (ignore !== undefined) writeFileSync(join(work, ".gitignore"), ignore);
+}
+
+test("onboard capture and live probe match the reference against the mock", async t => {
+  const reference = await assertLiveParity(t, {
+    commands: [
+      ["onboard", "capture"],
+      ["onboard", "capture", "--json", "--include-matricula", "--out", "private/caps"],
+      ["onboard", "probe", "--institution", "ufpb"],
+      ["onboard", "probe", "--json"],
+    ],
+  });
+  if (reference) {
+    assert.equal(reference.results[0].status, 0, reference.results[0].stderr);
+    assert.match(reference.results[0].stdout, /"captured": 27/);
+    assert.ok(reference.files.some(file => file.name.endsWith("matricula.body")), "the opt-in page was captured");
+  }
+});
+
+test("capture failures match the reference: HTTP errors, empty news, changed markup", async t => {
+  const portalPost = requestTo("POST", PORTAL_ACTION_PATH);
+  const scenarios: Array<[MockUfpbOptions, string]> = [
+    [{ faults: [{ match: portalPost, kind: "500", times: 1 }] }, '"error_type": "HTTPStatusError"'],
+    [{ emptyNews: true }, '"error_type": "CaptureUnavailable"'],
+    [{ changedMarkup: true }, '"error_type": "NewsParseError"'],
+  ];
+  for (const [mock, expected] of scenarios) {
+    const reference = await assertLiveParity(t, { mock, commands: [["onboard", "capture"], ["onboard", "probe"]] });
+    if (reference) {
+      const manifest = reference.files.find(file => file.name.endsWith("manifest.json"));
+      assert.ok(manifest && Buffer.from(manifest.content, "base64").toString("utf8").includes(expected), expected);
+    }
+  }
+});
+
+test("capture refusals match the reference: credentials, login, destination", async t => {
+  const stderrOf = (run: LiveRun | null) => run?.results.map(result => result.stderr) ?? [];
+  const noPassword = await assertLiveParity(t, { withPassword: false, commands: [["onboard", "capture"], ["onboard", "probe"]] });
+  assert.ok(stderrOf(noPassword).every(line => line.startsWith("sigaa.errors.MissingCredentialsError: ")), stderrOf(noPassword).join());
+  const rejected = await assertLiveParity(t, { mock: { rejectLogin: true }, commands: [["onboard", "capture"], ["onboard", "probe"]] });
+  assert.ok(stderrOf(rejected).every(line => line.startsWith("sigaa.errors.LoginRejectedError: ")), stderrOf(rejected).join());
+  const unignored = await assertLiveParity(t, {
+    setup: work => gitInit(work),
+    commands: [["onboard", "capture"], ["onboard", "capture", "--out", ".git/captures"], ["onboard", "probe"]],
+  });
+  assert.deepEqual(stderrOf(unignored), [
+    "ValueError: capture output must be Git-ignored and contain no tracked files\n",
+    "ValueError: capture output cannot be Git metadata\n",
+    "ValueError: capture output must be Git-ignored and contain no tracked files\n",
+  ].slice(0, unignored ? 3 : 0));
+  const linked = await assertLiveParity(t, {
+    setup: work => {
+      gitInit(work, "/captures/\n");
+      // Outside the working directory: the file snapshot does not follow links.
+      symlinkSync(work, join(work, "..", "worklink"));
+    },
+    commands: [["onboard", "capture"], ["onboard", "capture", "--out", "../worklink/captures"], ["--user", "other", "onboard", "capture"]],
+  });
+  if (linked) {
+    assert.deepEqual(linked.results.map(result => result.status), [0, 1, 0]);
+    assert.equal(linked.results[1].stderr, "ValueError: capture path cannot contain symlinks\n");
   }
 });
