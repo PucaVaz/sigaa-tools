@@ -15,8 +15,9 @@ import {
   type WatchRun,
 } from "../../../packages/sigaa-client/src/services/watch.js";
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
-import type { OptionSpec, ParsedValues } from "./args.js";
-import { UsageError } from "./args.js";
+import { pyRepr } from "../../../packages/core/src/domain/python.js";
+import type { ExclusiveGroup, OptionSpec, ParsedValues, TypeSpec } from "./args.js";
+import { ArgumentTypeError, UsageError } from "./args.js";
 import { pyStr } from "./python-format.js";
 
 export const DEFAULT_WATCH_INTERVAL_SECONDS = 900;
@@ -31,9 +32,30 @@ const TRAILING_WHITESPACE = new RegExp(`[${PY_WHITESPACE}]+$`);
 
 const flag = (name: string, help?: string): OptionSpec => ({ name, takesValue: false, help });
 
+export const SYNC_DESCRIPTION = "Fetch SIGAA and persist changes. Credentials come from `sigaa login` "
+  + "(OS keyring); SIGAA_USER/SIGAA_PASS are optional overrides.";
+export const WATCH_DESCRIPTION = "Sync SIGAA and report what changed since the last watch run. "
+  + "Every run ends with a sync event whose status is changes, no_changes, "
+  + "failed, or baseline; a failure is never reported as no_changes. "
+  + "Setup: `sigaa login`, then `sigaa watch --once --bodies --json --fail-on-error`.";
+
+/** argparse `type=_parse_interval`: seconds, or a count of s/m/h. */
+export const INTERVAL_TYPE: TypeSpec = {
+  name: "_parse_interval",
+  convert: raw => {
+    const match = INTERVAL_RE.exec(raw.trim().toLowerCase());
+    const seconds = match ? Number(match[1]) * INTERVAL_UNIT_SECONDS[match[2]] : 0;
+    if (seconds <= 0) throw new ArgumentTypeError(`invalid interval ${pyRepr(raw)} (use e.g. 900, 45s, 30m, 1h)`);
+    return seconds;
+  },
+};
+
 export const SYNC_OPTIONS: OptionSpec[] = [flag("--bodies", "also fetch full news bodies"), flag("--json")];
 export const WATCH_OPTIONS: OptionSpec[] = [
-  { name: "--interval", takesValue: true, help: "time between runs: seconds, or 45s / 30m / 1h (default 900)" },
+  {
+    name: "--interval", takesValue: true, type: INTERVAL_TYPE, default: DEFAULT_WATCH_INTERVAL_SECONDS,
+    help: "time between runs: seconds, or 45s / 30m / 1h (default 900)",
+  },
   flag("--once", "run a single time and exit"),
   flag("--json", "with --once: print one JSON document"),
   flag("--jsonl", "print one JSON event per line"),
@@ -41,6 +63,7 @@ export const WATCH_OPTIONS: OptionSpec[] = [
   flag("--fail-on-error", `exit ${EXIT_WATCH_FAILED} when a run fails (a loop stops at the first failure)`),
   flag("--baseline", "mark everything currently stored as already reported, without emitting it"),
 ];
+export const WATCH_EXCLUSIVE: ExclusiveGroup[] = [{ options: ["--json", "--jsonl"], required: false }];
 
 export interface LiveContext {
   settings: SyncSettings;
@@ -86,12 +109,12 @@ export function validateWatchValues(values: ParsedValues): void {
 }
 
 export function parseInterval(raw: string): number {
-  const match = INTERVAL_RE.exec(raw.trim().toLowerCase());
-  const seconds = match ? Number(match[1]) * INTERVAL_UNIT_SECONDS[match[2]] : 0;
-  if (seconds <= 0) {
-    throw new UsageError(`argument --interval: invalid interval '${raw}' (use e.g. 900, 45s, 30m, 1h)`);
+  try {
+    return INTERVAL_TYPE.convert(raw) as number;
+  } catch (error) {
+    if (error instanceof ArgumentTypeError) throw new UsageError(`argument --interval: ${error.message}`);
+    throw error;
   }
-  return seconds;
 }
 
 function printJson(context: LiveContext, value: unknown): void {
