@@ -8,6 +8,8 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:metal": "node scripts/build-native.mjs metal",
+    "build:cuda": "node scripts/build-native.mjs cuda",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
     "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js"
