@@ -18,7 +18,11 @@ const INBOX_TABLE_ID = "form:itens";
 const COUNTER_ID = "form:contador";
 const COUNTER_LABEL = "Registro(s) Encontrado(s)";
 const ROW_ID_RE = /^form:itens:(\d+):verMsg$/;
-const UNREAD_ICON_SUFFIX = ":envelopeFechado";
+// An unread row and a read row carry different ids: "msgResumido" /
+// "datacadastrostrMsg" in bold with a closed envelope, "tituloResumido" /
+// "datacadastrostr" with an open one.
+const UNREAD_ROW = { icon: "envelopeFechado", subject: "msgResumido", date: "datacadastrostrMsg" };
+const READ_ROW = { icon: "envelopeAberto", subject: "tituloResumido", date: "datacadastrostr" };
 const MESSAGE_ID_PARAM = "idMensagem";
 const FORM_ID = "form";
 const VIEWSTATE = "javax.faces.ViewState";
@@ -105,14 +109,19 @@ function parseRow(row: Element): MessageSummary {
   const id = view === undefined ? undefined : jsfParams(view.attr("onclick"))[MESSAGE_ID_PARAM];
   if (view === undefined || !id) throw new MessageParseError("inbox row has no message id");
   const prefix = view.attr("id").replace(/verMsg$/, "");
-  const subject = anchorText(anchors, `${prefix}msgResumido`);
+  const icons = new Set(row.findAll("img").map(image => image.attr("id")));
+  const unread = icons.has(`${prefix}${UNREAD_ROW.icon}`);
+  if (unread === icons.has(`${prefix}${READ_ROW.icon}`)) {
+    throw new MessageParseError(`inbox row ${id} is neither read nor unread`);
+  }
+  const ids = unread ? UNREAD_ROW : READ_ROW;
+  const subject = anchorText(anchors, `${prefix}${ids.subject}`);
   const senderParts = row.find("span", { attrs: { id: `${prefix}panelRemetente` } })
     ?.findAll("span", { recursive: false }).map(part => clean(part.getText()));
-  const date = anchorText(anchors, `${prefix}datacadastrostrMsg`);
+  const date = anchorText(anchors, `${prefix}${ids.date}`);
   if (subject === null || date === null || senderParts?.length !== 2) {
     throw new MessageParseError(`inbox row ${id} is missing its subject, sender or date`);
   }
-  const unread = row.findAll("img").some(image => image.attr("id").endsWith(UNREAD_ICON_SUFFIX));
   return { id, subject, sender: senderParts[0], sender_unit: senderParts[1], date, unread };
 }
 

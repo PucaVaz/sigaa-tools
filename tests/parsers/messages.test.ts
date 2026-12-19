@@ -3,8 +3,9 @@
  *
  * caixa_postal_inbox.html and caixa_postal_message.html are cut down from
  * live UFPB pages with the student's data and the teacher's subject and body
- * replaced by synthetic text. Every live row was unread, so the read row, the
- * empty inbox and the changed markup below are synthetic edits of them.
+ * replaced by synthetic text; caixa_postal_inbox_read.html is the same inbox
+ * after the first message was opened (a read row is rendered with other ids).
+ * The empty inbox and the changed markup below are synthetic edits.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,8 +21,10 @@ import { readFixture } from "../support/parser-parity.js";
 
 const INBOX = readFixture("caixa_postal_inbox.html");
 const MESSAGE = readFixture("caixa_postal_message.html");
+const READ_INBOX = readFixture("caixa_postal_inbox_read.html");
 const TEACHER_MESSAGE_ID = "5822870";
 const UNREAD_ICON = /<img id="form:itens:1:envelopeFechado"[^>]*\/>/;
+const READ_ICON = /<img id="form:itens:0:envelopeAberto"[^>]*\/>/;
 const ROWS = /<tr class="rich-table-row[\s\S]*?<\/tr>/g;
 
 function withCounter(html: string, count: string): string {
@@ -59,9 +62,15 @@ test("lists every inbox row with its id, sender, unit, date and unread flag", ()
   ]);
 });
 
-test("a row without the closed-envelope icon is read", () => {
-  const read = INBOX.replace(UNREAD_ICON, "");
-  assert.deepEqual(parseMessageList(read).map(item => item.unread), [true, false, true]);
+test("a read row is rendered with other ids and the open-envelope icon", () => {
+  const [read, unread] = parseMessageList(READ_INBOX);
+  assert.deepEqual(read, { ...parseMessageList(INBOX)[0], unread: false });
+  assert.equal(unread.unread, true);
+});
+
+test("a row with neither envelope icon is a parse error, not a guess", () => {
+  assert.throws(() => parseMessageList(INBOX.replace(UNREAD_ICON, "")), MessageParseError);
+  assert.throws(() => parseMessageList(READ_INBOX.replace(READ_ICON, "")), MessageParseError);
 });
 
 test("an empty inbox is trusted only when SIGAA counts zero records", () => {

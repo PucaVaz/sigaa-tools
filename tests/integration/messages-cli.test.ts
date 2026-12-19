@@ -69,8 +69,8 @@ test("--unread keeps only unread messages", async () => {
   const [text, json] = await runMessages({ pages: { inbox: "caixa_postal_inbox_read.html" } }, [
     { args: ["messages"] }, { args: ["messages", "--unread", "--json"] },
   ]);
-  assert.match(text.stdout, /^ {2}5684333 {2}13\/01\/2025 15:39/m);
-  assert.deepEqual((JSON.parse(json.stdout) as { id: string }[]).map(item => item.id), [TEACHER_MESSAGE, "5575092"]);
+  assert.match(text.stdout, /^ {2}5822870 {2}18\/12\/2026 18:31/m);
+  assert.deepEqual((JSON.parse(json.stdout) as { id: string }[]).map(item => item.id), ["5684333", "5575092"]);
 });
 
 test("an empty inbox says so; with --unread too", async () => {

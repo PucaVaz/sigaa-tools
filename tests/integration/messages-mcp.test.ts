@@ -91,7 +91,7 @@ test("lists the inbox; unread_only drops read messages", async () => {
     unread: true,
   });
   assert.deepEqual((unread.structuredContent as { result: { id: string }[] }).result.map(row => row.id),
-    [TEACHER_MESSAGE, "5575092"]);
+    ["5684333", "5575092"]);
 });
 
 test("opens one message with its decoded body and no recipient", async () => {
