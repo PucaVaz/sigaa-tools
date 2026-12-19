@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 
 import type { PageFingerprint } from "../../../core/src/domain/errors.js";
+import { compareCodePoints } from "../../../core/src/domain/python.js";
 import { type Element, parseHtml, pySplit } from "../html/soup.js";
 
 const FINGERPRINT_DIGEST_LENGTH = 16;
@@ -46,17 +47,8 @@ export function toSoup(html: string | Soup): Soup {
 
 function digest(values: Iterable<string>): string {
   // Python sorts str by code point; JS default sort compares UTF-16 units.
-  const sorted = [...values].sort((a, b) => (a === b ? 0 : codePointLess(a, b) ? -1 : 1));
+  const sorted = [...values].sort(compareCodePoints);
   return createHash("sha256").update(sorted.join("\n"), "utf8").digest("hex").slice(0, FINGERPRINT_DIGEST_LENGTH);
-}
-
-function codePointLess(a: string, b: string): boolean {
-  const left = [...a];
-  const right = [...b];
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    if (left[index] !== right[index]) return left[index].codePointAt(0)! < right[index].codePointAt(0)!;
-  }
-  return left.length < right.length;
 }
 
 /** Python's `urlsplit(action).path` without a `;jsessionid=` suffix. */
