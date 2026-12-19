@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 
 /**
@@ -134,8 +135,19 @@ export class MacOSKeyring implements KeyringBackend {
   constructor(private readonly runner: CommandRunner) {}
 
   getPassword(service: string, account: string): string | null {
-    const result = this.runner(SECURITY_COMMAND, ["find-generic-password", "-s", service, "-a", account, "-w"], {});
-    if (result.status === 0) return result.stdout.endsWith("\n") ? result.stdout.slice(0, -1) : result.stdout;
+    const result = this.runner(SECURITY_COMMAND, ["find-generic-password", "-s", service, "-a", account, "-g"], {});
+    // -w prints both literal hex and encoded bytes without a discriminator.
+    // -g tags bytes with 0x on stderr, followed by an optional display string.
+    if (result.status === 0) {
+      const plain = /^password: "(.*)"\n?$/.exec(result.stderr);
+      if (plain) return plain[1];
+      const encoded = /^password: 0x((?:[0-9a-fA-F]{2})+)(?: +".*")?\n?$/.exec(result.stderr);
+      if (encoded) {
+        const bytes = Buffer.from(encoded[1], "hex");
+        if (isUtf8(bytes)) return bytes.toString("utf8");
+      }
+      throw new KeyringError("Can't decode password from keychain");
+    }
     if (result.status === SECURITY_ITEM_NOT_FOUND) return null;
     throw securityFailure(result, "Can't get password from keychain", KeyringError);
   }

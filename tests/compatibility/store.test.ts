@@ -299,3 +299,26 @@ repo.upsert_grade(Grade(semester="2026.1", code="DSCO00022", discipline="SISTEMA
     assert.equal(read.stdout.trim(), "Avaliação False");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a failing migration rolls back schema creation and earlier ALTERs", () => {
+  const dir = tempDir();
+  try {
+    const path = join(dir, "legacy.db");
+    const legacy = new DatabaseSync(path);
+    legacy.exec(`
+      CREATE TABLE turma_grade (id_turma TEXT PRIMARY KEY);
+      CREATE TABLE deadline (id TEXT PRIMARY KEY, id_turma TEXT, date TEXT, is_new INTEGER);
+      INSERT INTO deadline VALUES ('plan:t:17/12/2026:test', 't', NULL, 1);
+      CREATE TRIGGER prevent_cleanup BEFORE DELETE ON deadline
+        BEGIN SELECT RAISE(ABORT, 'cleanup failed'); END;
+    `);
+    legacy.close();
+    assert.throws(() => openStore(path), /cleanup failed/);
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      assert.deepEqual(db.prepare("PRAGMA table_info(turma_grade)").all().map(row => row.name), ["id_turma"]);
+      assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name='student'").get(), undefined);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM deadline").get()?.n, 1);
+    } finally { db.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
