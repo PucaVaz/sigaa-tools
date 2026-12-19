@@ -44,7 +44,7 @@ import { pyPad, pyRepr, pyTruncate } from "./python-format.js";
 // The networked commands of sigaa/cli.py, output, messages and exit codes
 // included. Each handler mirrors its _cmd_* function.
 
-const EXIT_FAILURE = 1;
+export const EXIT_FAILURE = 1;
 const PROGRESS_BAR_WIDTH = 16;
 const PERCENT = 100;
 
@@ -53,13 +53,13 @@ export interface LiveIo {
   err: (text: string) => void;
 }
 
-interface LiveContext extends LiveIo {
+export interface LiveContext extends LiveIo {
   values: ParsedValues;
   /** Null for the public commands that run without Settings. */
   settings: Settings | null;
 }
 
-type LiveHandler = (context: LiveContext) => Promise<number>;
+export type LiveHandler = (context: LiveContext) => Promise<number>;
 
 export interface LiveCommand {
   spec: CommandSpec;
@@ -67,21 +67,25 @@ export interface LiveCommand {
   /** argparse `public_without_settings`: never resolve Settings or credentials. */
   publicWithoutSettings?: boolean;
   run: LiveHandler;
+  /** Handlers of the command's sub-commands, by name. */
+  subcommandHandlers?: Readonly<Record<string, LiveHandler>>;
+  /** Run `run` when no sub-command is given, instead of printing help. */
+  runsWithoutSubcommand?: boolean;
 }
 
-const flag = (name: string, help?: string): OptionSpec => ({ name, takesValue: false, help });
+export const flag = (name: string, help?: string): OptionSpec => ({ name, takesValue: false, help });
 const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ name, takesValue: true, ...extra });
-const JSON_FLAG = flag("--json");
+export const JSON_FLAG = flag("--json");
 
-function line(context: LiveIo, text = ""): void {
+export function line(context: LiveIo, text = ""): void {
   context.out(`${text}\n`);
 }
 
-function errorLine(context: LiveIo, text: string): void {
+export function errorLine(context: LiveIo, text: string): void {
   context.err(`${text}\n`);
 }
 
-function printJson(context: LiveIo, data: unknown, indent = 2): void {
+export function printJson(context: LiveIo, data: unknown, indent = 2): void {
   line(context, pyJsonDumps(data, { indent, ensureAscii: false }));
 }
 
@@ -107,14 +111,14 @@ function textOf(value: unknown): string {
   return value === null || value === undefined ? "None" : String(value);
 }
 
-interface Credentials {
+export interface Credentials {
   settings: Settings;
   username: string;
   password: string;
 }
 
 /** Resolved credentials, or null after printing the reference's problem message. */
-function credentials(context: LiveContext): Credentials | null {
+export function credentials(context: LiveContext): Credentials | null {
   const settings = context.settings as Settings;
   const password = settings.resolvePassword();
   if (!settings.username || !password) {
@@ -124,7 +128,7 @@ function credentials(context: LiveContext): Credentials | null {
   return { settings, username: settings.username, password };
 }
 
-async function withClient<T>(found: Credentials, use: (client: SigaaClient) => Promise<T>, timeout?: number): Promise<T> {
+export async function withClient<T>(found: Credentials, use: (client: SigaaClient) => Promise<T>, timeout?: number): Promise<T> {
   const client = new SigaaClient(found.username, found.password, { institution: found.settings.institution, timeout });
   try {
     return await use(client);
@@ -134,7 +138,7 @@ async function withClient<T>(found: Credentials, use: (client: SigaaClient) => P
 }
 
 /** Run a live read; a failure the reference catches prints `<prefix>: <message>` and exits 1. */
-async function guarded(
+export async function guarded(
   context: LiveIo,
   prefix: string,
   run: () => Promise<number>,
@@ -869,8 +873,11 @@ function activeInstitution(): string {
 export async function runLiveCommand(command: LiveCommand, parsed: ParsedArgs, io: LiveIo): Promise<number | null> {
   let run = command.run;
   if (command.spec.subcommands) {
-    if (!parsed.subcommand) return null;
-    run = SUBCOMMAND_HANDLERS[`${command.spec.name} ${parsed.subcommand}`];
+    if (parsed.subcommand) {
+      run = command.subcommandHandlers?.[parsed.subcommand] ?? SUBCOMMAND_HANDLERS[`${command.spec.name} ${parsed.subcommand}`];
+    } else if (!command.runsWithoutSubcommand) {
+      return null;
+    }
   }
   const settings = command.publicWithoutSettings ? null : settingsFor(parsed.global, io);
   const context: LiveContext = { ...io, values: parsed.values, settings };

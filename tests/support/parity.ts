@@ -250,11 +250,13 @@ function environment(side: Side, box: Sandbox, institution = "ufpb", columns = D
 }
 
 const CLI_TIMEOUT_MS = 30_000;
+// Hides the TS-only commands and tools, so the TypeScript side shows the reference's surface.
+const REFERENCE_SURFACE = ["--import", resolve("dist/tests/support/reference-surface.js")];
 
 export function runCli(side: Side, python: string, box: Sandbox, step: CliStep): Promise<CliResult> {
   const args = step.args.map(arg => arg.replace("{store}", box.store));
   const command = side === "python" ? python : process.execPath;
-  const prefix = side === "python" ? ["-m", "sigaa.cli"] : [resolve("dist/apps/cli/src/main.js")];
+  const prefix = side === "python" ? ["-m", "sigaa.cli"] : [...REFERENCE_SURFACE, resolve("dist/apps/cli/src/main.js")];
   const child = spawn(command, [...prefix, ...args], {
     env: environment(side, box, step.institution, step.columns), timeout: CLI_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"],
   });
@@ -311,7 +313,7 @@ type ToolResponse = Record<string, unknown>;
 
 async function callAll(side: Side, python: string, box: Sandbox, mcpCase: McpCase): Promise<ToolResponse[]> {
   const command = side === "python" ? python : process.execPath;
-  const args = side === "python" ? ["-m", "sigaa.mcp_server"] : [resolve("dist/apps/mcp-local/src/main.js")];
+  const args = side === "python" ? ["-m", "sigaa.mcp_server"] : [...REFERENCE_SURFACE, resolve("dist/apps/mcp-local/src/main.js")];
   const client = new Client({ name: "parity", version: "1" });
   await client.connect(new StdioClientTransport({
     command, args, env: environment(side, box, mcpCase.institution), stderr: "pipe",
@@ -351,11 +353,14 @@ function describeDiff(reference: string, candidate: string): string {
   return `first difference at char ${index}; lengths ${reference.length} vs ${candidate.length}`;
 }
 
-/** Tool names the TypeScript server advertises, in order. */
-export async function listTools(env: Record<string, string>): Promise<{ name: string; inputSchema: unknown }[]> {
+/** Tool names the TypeScript server advertises, in order; the reference's surface unless `full`. */
+export async function listTools(
+  env: Record<string, string>, options: { full?: boolean } = {},
+): Promise<{ name: string; inputSchema: unknown }[]> {
   const client = new Client({ name: "parity", version: "1" });
+  const surface = options.full ? [] : REFERENCE_SURFACE;
   await client.connect(new StdioClientTransport({
-    command: process.execPath, args: [resolve("dist/apps/mcp-local/src/main.js")], env, stderr: "pipe",
+    command: process.execPath, args: [...surface, resolve("dist/apps/mcp-local/src/main.js")], env, stderr: "pipe",
   }));
   try {
     return (await client.listTools()).tools.map(({ name, inputSchema }) => ({ name, inputSchema }));

@@ -92,12 +92,19 @@ export function liveEnv(side: Side, box: Sandbox, options: LiveEnvOptions = {}):
   return env;
 }
 
-function command(side: Side, python: string, module: "cli" | "mcp"): [string, string[]] {
+/** Parity runs compare the reference's surface; TS-only tests ask for the full one. */
+export interface SurfaceOptions {
+  surface?: "reference" | "full";
+}
+
+function command(side: Side, python: string, module: "cli" | "mcp", options: SurfaceOptions = {}): [string, string[]] {
   if (side === "python") return [python, ["-m", module === "cli" ? "sigaa.cli" : "sigaa.mcp_server"]];
   const entry = module === "cli" ? "dist/apps/cli/src/main.js" : "dist/apps/mcp-local/src/main.js";
+  const surface = options.surface === "full" ? [] : ["--import", resolve("dist/tests/support/reference-surface.js")];
   return [process.execPath, [
     "--import", resolve("dist/tests/support/mock-origin.js"),
     "--import", resolve("dist/tests/support/mock-sipac.js"),
+    ...surface,
     resolve(entry),
   ]];
 }
@@ -108,8 +115,10 @@ export interface CliResult {
   stderr: string;
 }
 
-export async function runCli(side: Side, python: string, box: Sandbox, args: string[], env: Record<string, string>): Promise<CliResult> {
-  const [program, prefix] = command(side, python, "cli");
+export async function runCli(
+  side: Side, python: string, box: Sandbox, args: string[], env: Record<string, string>, options: SurfaceOptions = {},
+): Promise<CliResult> {
+  const [program, prefix] = command(side, python, "cli", options);
   const child = spawn(program, [...prefix, ...args], { env, cwd: box.work, stdio: ["ignore", "pipe", "pipe"] });
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
@@ -138,8 +147,10 @@ export interface McpSession {
   close(): Promise<void>;
 }
 
-export async function mcpSession(side: Side, python: string, env: Record<string, string>): Promise<McpSession> {
-  const [program, args] = command(side, python, "mcp");
+export async function mcpSession(
+  side: Side, python: string, env: Record<string, string>, options: SurfaceOptions = {},
+): Promise<McpSession> {
+  const [program, args] = command(side, python, "mcp", options);
   const client = new Client({ name: "live-parity", version: "1" });
   await client.connect(new StdioClientTransport({ command: program, args, env, stderr: "pipe" }));
   return { client, close: () => client.close() };

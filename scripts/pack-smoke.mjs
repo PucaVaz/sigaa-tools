@@ -69,7 +69,10 @@ try {
     }
   };
   const local = await listTools({});
-  check("sigaa-mcp lists tools", local.tools[0] === "sigaa_list_classes" && local.tools.at(-1) === "sigaa_sync", `${local.tools.length} tools`);
+  // The reference's tools end with sigaa_sync; the TS-only tools follow it.
+  const referenceEnd = local.tools.indexOf("sigaa_sync");
+  check("sigaa-mcp lists tools", local.tools[0] === "sigaa_list_classes"
+    && local.tools.slice(referenceEnd + 1).join(",") === "sigaa_list_messages,sigaa_get_message", `${local.tools.length} tools`);
   check("sigaa-mcp answers a store tool", !local.scheduleError);
   const hosted = await listTools({ SIGAA_MODE: "hosted" });
   check("sigaa-mcp hosted mode withholds the download tools", local.tools.length - hosted.tools.length === HOSTED_HIDDEN_COUNT);
