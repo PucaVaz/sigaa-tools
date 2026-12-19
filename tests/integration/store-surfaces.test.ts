@@ -81,7 +81,7 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
   const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-cli-"));
   try {
     const store = seededStore(dir);
-    const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb" };
+    const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb", PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" };
     const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8" });
 
     const classes = run("classes", "--professors", "--json");
@@ -112,7 +112,7 @@ test("MCP advertises exactly the ported store-backed tools, in reference order",
   const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-mcp-"));
   try {
     const store = seededStore(dir);
-    const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb" };
+    const env = { PATH: process.env.PATH ?? "", HOME: dir, SIGAA_DB: store, SIGAA_INSTITUTION: "ufpb", PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" };
     const expected = [
       "sigaa_list_classes", "sigaa_list_professors", "sigaa_list_news", "sigaa_get_news_body",
       "sigaa_list_materials", "sigaa_get_schedule", "sigaa_list_grades", "sigaa_get_turma_grades",
