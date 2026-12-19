@@ -32,7 +32,8 @@ export interface LoopbackServer {
   close(): Promise<void>;
 }
 
-export async function startServer(handler: Handler): Promise<LoopbackServer> {
+/** `port` 0 (the default) picks a free one; a fixed port lets two runs share one origin. */
+export async function startServer(handler: Handler, port = 0): Promise<LoopbackServer> {
   const requests: RecordedRequest[] = [];
   const sockets = new Set<Socket>();
   let origin = "";
@@ -65,7 +66,7 @@ export async function startServer(handler: Handler): Promise<LoopbackServer> {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
   });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>(resolve => server.listen(port, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     origin,

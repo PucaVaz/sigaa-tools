@@ -10,6 +10,8 @@ import { help, parseCommandLine, usage, UsageError } from "./args.js";
 import type { CommandSpec, OptionSpec, ParsedArgs, ParsedValues } from "./args.js";
 import * as store from "./store-commands.js";
 import * as live from "./sync-commands.js";
+import { LIVE_COMMANDS, runLiveCommand, runMaterialsDownload } from "./live-commands.js";
+import { ONBOARD_SPEC, runOnboard } from "./onboard-commands.js";
 import type { StoreCommand } from "./store-commands.js";
 
 const PROGRAM = "sigaa-ts";
@@ -51,11 +53,7 @@ const LIVE: LiveCommandEntry[] = [
 
 // Reference commands that have no TypeScript port yet: named so they fail
 // explicitly instead of looking like typos or succeeding with nothing.
-const NOT_PORTED = [
-  "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
-  "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "attendance",
-  "plan", "classmates", "onboard",
-];
+const NOT_PORTED: string[] = [];
 
 const SETUP_SPECS: CommandSpec[] = [
   { name: "login", help: "store password in keychain and verify", options: [value("--institution")] },
@@ -67,6 +65,8 @@ function commandSpecs(): CommandSpec[] {
     ...SETUP_SPECS,
     ...PORTED.map(command => command.spec),
     ...LIVE.map(command => command.spec),
+    ...LIVE_COMMANDS.map(command => command.spec),
+    ONBOARD_SPEC,
     ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
   ];
 }
@@ -120,6 +120,20 @@ function main(argv: string[]): number | Promise<number> {
   }
   const liveCommand = LIVE.find(candidate => candidate.spec.name === parsed.command);
   if (liveCommand) return runLive(liveCommand, parsed.global, parsed.values, out, err);
+  if (parsed.command === ONBOARD_SPEC.name) {
+    const code = runOnboard(parsed, { out, err }, PROGRAM);
+    if (code !== null) return code;
+    out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+    return EXIT_FAILURE;
+  }
+  const networked = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
+  if (networked) {
+    return runLiveCommand(networked, parsed, { out, err }).then(code => {
+      if (code !== null) return code;
+      out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
+      return EXIT_FAILURE;
+    });
+  }
   const command = PORTED.find(candidate => candidate.spec.name === parsed.command);
   if (!command && !SETUP_COMMANDS.includes(parsed.command ?? "")) {
     out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
@@ -139,6 +153,9 @@ function main(argv: string[]): number | Promise<number> {
 
   try {
     if (command.capability) requireCapability(institution, command.capability);
+    if (command.spec.name === "materials" && (parsed.values.download || parsed.values.download_all)) {
+      return runMaterialsDownload(parsed, { out, err });
+    }
     const repo = new SqliteRepository(openStore(dbPath));
     try {
       return command.run({ repo, values: parsed.values, institution, today: localToday(), out, err });
@@ -156,4 +173,10 @@ function main(argv: string[]): number | Promise<number> {
   }
 }
 
-void Promise.resolve(main(process.argv.slice(2))).then(code => { process.exitCode = code; });
+Promise.resolve()
+  .then(() => main(process.argv.slice(2)))
+  .then(code => { process.exitCode = code; }, (error: unknown) => {
+    // Python ends in a traceback; its last line is the part worth reproducing.
+    process.stderr.write(`${uncaughtErrorLine(error)}\n`);
+    process.exitCode = EXIT_FAILURE;
+  });
