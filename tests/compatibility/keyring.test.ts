@@ -80,19 +80,35 @@ test("a platform with no ported backend behaves like python-keyring's fail backe
 
 test("macOS reads the generic password item for service and account", () => {
   const stored = secret();
-  const runner = fakeRunner({ stdout: `${stored}\n` });
+  const runner = fakeRunner({ stderr: `password: "${stored}"\n` });
   const keyring = selectKeyring({ env: {}, platform: "darwin", runner });
   assert.equal(keyring.getPassword(SERVICE, ACCOUNT), stored);
   assert.deepEqual(runner.calls.map(call => [call.command, call.args]), [
-    [SECURITY_COMMAND, ["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"]],
+    [SECURITY_COMMAND, ["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-g"]],
   ]);
 });
 
 test("the macOS backend is also selectable by its python-keyring name", () => {
   const stored = secret();
-  const runner = fakeRunner({ stdout: `${stored}\n` });
+  const runner = fakeRunner({ stderr: `password: "${stored}"\n` });
   const keyring = selectKeyring({ env: { [KEYRING_BACKEND_ENV]: "keyring.backends.macOS.Keyring" }, platform: "darwin", runner });
   assert.equal(keyring.getPassword(SERVICE, ACCOUNT), stored);
+});
+
+test("macOS distinguishes accented UTF-8 from literal hex and embedded quotes", () => {
+  const accented = `${secret()}ção`;
+  const hex = Buffer.from(accented).toString("hex").toUpperCase();
+  const quoted = `${secret()}"`;
+  const runner = fakeRunner(
+    { stderr: `password: 0x${hex}  "escaped display"\n` },
+    { stderr: `password: "${hex}"\n` },
+    { stderr: `password: "${quoted}"\n` },
+    { stderr: `password: 0xFF  "${accented}"\n` },
+  );
+  const keyring = selectKeyring({ env: {}, platform: "darwin", runner });
+  for (const expected of [accented, hex, quoted]) assert.equal(keyring.getPassword(SERVICE, ACCOUNT), expected);
+  assert.throws(() => keyring.getPassword(SERVICE, ACCOUNT),
+    (error: Error) => error instanceof KeyringError && !error.message.includes(accented));
 });
 
 test("macOS maps item-not-found to null and other failures to keyring errors", () => {
