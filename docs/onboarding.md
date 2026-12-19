@@ -6,11 +6,12 @@ chat or commit a capture. Only the student can complete live acceptance.
 
 1. Run `sigaa onboard login-probe --url https://your-host/sigaa/login-page`.
    This reads the public login form. It never submits credentials.
-2. Run `sigaa onboard init your_key --host https://your-host`. The generated
+2. Run `sigaa onboard init your_key --host https://your-host` from the checkout
+   root. It writes `packages/sigaa-client/src/institutions/your_key.ts` and adds
+   its import and `MODULES` entry to `registry.ts`. The generated
    provider deliberately has no supported capabilities, empty menu labels and
-   URLs, and a navigator whose every step raises until you implement it; it
-   inherits nothing from UFPB. The registry picks the module up by itself. It
-   is marked `provisional`, so `sigaa init` does not offer it; select it with
+   URLs, and a navigator whose every step throws until you implement it; it
+   inherits nothing from UFPB. It is marked `provisional`, so `sigaa init` does not offer it; select it with
    `--institution` or `SIGAA_INSTITUTION`, and drop the flag only once live
    acceptance passes.
    Implement navigation and declare capabilities only for available features.
@@ -33,7 +34,7 @@ chat or commit a capture. Only the student can complete live acceptance.
    class names, codes and teacher announcements verbatim.
 7. Stage the intended files, then run `sigaa onboard check --from captures/your_key/<date>`.
    The gate scans committed changes, staged blobs, unstaged changes and untracked
-   files, runs pytest and Ruff, and
+   files, runs `npm test` and `npm run lint`, and
    rejects unexplained `unrecognized` or `nav_failed` results. A reviewed JSON
    feature-to-reason map can be passed with `--explanations`. Uncaptured features
    remain evidence gaps; a passing gate is not proof of their compatibility.
@@ -55,8 +56,9 @@ though Git ignores them. Never use `git add -f` for a capture. The transport gua
 rejects submission controls, but the fixed fetcher registry is the primary
 read-only boundary. Do not add enrollment workers to that registry.
 
-Allowed changes during an institution onboarding: `sigaa/institutions/<key>.py`
-(the registry needs no edit), new parser variants, tests and sanitized
+Allowed changes during an institution onboarding:
+`packages/sigaa-client/src/institutions/<key>.ts` and the registry entry
+`onboard init` adds for it, new parser variants, tests and sanitized
 `tests/fixtures/<key>/` files, and `docs/institutions/<key>.md`. Changes to shared
 navigation or existing variants need a separately agreed scope.
 

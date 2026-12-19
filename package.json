@@ -12,7 +12,8 @@
     "build:cuda": "node scripts/build-native.mjs cuda",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
-    "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js"
+    "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js",
+    "smoke:pack": "npm run build && node scripts/pack-smoke.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -24,8 +25,8 @@
     "typescript": "5.9.3"
   },
   "bin": {
-    "sigaa-ts": "dist/apps/cli/src/main.js",
-    "sigaa-mcp-ts": "dist/apps/mcp-local/src/main.js"
+    "sigaa": "dist/apps/cli/src/main.js",
+    "sigaa-mcp": "dist/apps/mcp-local/src/main.js"
   },
   "files": [
     "dist/apps",
