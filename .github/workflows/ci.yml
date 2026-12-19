@@ -36,3 +36,24 @@ jobs:
 
       - name: Lint with ruff
         run: ruff check .
+
+  typescript:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked Python comparison environment
+        run: uv sync --locked --python 3.13.12 --extra mcp --extra dev
+      - run: npm ci
+      - name: Run TypeScript and reference comparisons
+        env:
+          SIGAA_REFERENCE_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: |
+          "$SIGAA_REFERENCE_PYTHON" -c 'import sys, mcp, keyring, httpx; assert sys.version_info[:3] == (3, 13, 12)'
+          npm test

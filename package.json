@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test dist/tests/**/*.test.js",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
     "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js"
   },
   "dependencies": {
