@@ -216,6 +216,8 @@ function parseSetCookie(line: string, url: URL): StoredCookie | null {
     const value = separator === -1 ? "" : attribute.slice(separator + 1).trim();
     if (key === "domain" && value) {
       const domain = value.toLowerCase();
+      // Like http.cookiejar, require an embedded dot outside local hosts.
+      if (!domain.replace(/^\./, "").includes(".") && host.includes(".") && !host.endsWith(".local")) return null;
       if (!domainMatches(host, domain)) return null;
       cookie.domain = domain.startsWith(".") ? domain : `.${domain}`;
     } else if (key === "path" && value.startsWith("/")) {
