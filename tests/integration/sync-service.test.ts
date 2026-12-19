@@ -499,7 +499,8 @@ test("an institution without these features never fetches them", withStore(async
   const fake = new FakeSigaa();
   fake.addClass(ACTIVITY_TURMA, CLASS_CODE, "turma_topicos.html");
   fake.tarefaPages.set(ACTIVITY_TURMA, readFixture("task_list_changed_markup.html"));
-  const client = fake.factory(TEST_USERNAME, generatedPassword(), "ufpb");
+  const credential = generatedPassword();
+  const client = fake.factory(TEST_USERNAME, credential, "ufpb");
   const supported = new Set(Object.values(Capability).filter(item => item !== Capability.ACTIVITY_TOPICS && item !== Capability.TASK_LIST));
   const repo = store.repo();
   try {
