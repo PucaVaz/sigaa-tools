@@ -158,8 +158,16 @@ export function openStore(path: string, options: OpenStoreOptions = {}): Databas
     db.exec("PRAGMA foreign_keys = ON");
     const pending = pendingMigrations(db);
     if (pending.length && path !== IN_MEMORY) backup(db, path, options.now ?? (() => new Date()));
-    db.exec(SCHEMA);
-    applyMigrations(db, pending);
+    // VACUUM INTO must run outside the schema transaction.
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec(SCHEMA);
+      applyMigrations(db, pending);
+      db.exec("COMMIT");
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
     return db;
   } catch (error) {
     db.close();
