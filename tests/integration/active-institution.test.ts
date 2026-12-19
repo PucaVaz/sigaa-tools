@@ -81,7 +81,11 @@ function savedInstitution(command: string, key: string): CommandRunner {
   return (called, args) => {
     assert.equal(called, command);
     assert.ok(args.includes(KEYRING_SETTINGS_SERVICE) && args.includes(KEYRING_ACTIVE_INSTITUTION));
-    return { status: 0, stdout: command === SECURITY_COMMAND ? `${key}\n` : key, stderr: "", missing: false };
+    if (command === SECURITY_COMMAND) {
+      assert.ok(args.includes("-g"));
+      return { status: 0, stdout: "", stderr: `password: "${key}"\n`, missing: false };
+    }
+    return { status: 0, stdout: key, stderr: "", missing: false };
   };
 }
 
