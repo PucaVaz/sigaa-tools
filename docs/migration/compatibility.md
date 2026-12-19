@@ -1,5 +1,20 @@
 # Compatibility and acceptance matrix
 
+## Running comparisons
+
+Use Node 24 and CPython 3.13.12 for parity tests. The help snapshots follow
+3.13 argparse and cookie parsing depends on patch-level changes. The Python
+package still supports 3.11 and newer. Without a reference interpreter, the
+comparison tests can skip.
+
+```sh
+uv sync --locked --python 3.13.12 --extra mcp --extra dev
+npm ci
+SIGAA_REFERENCE_PYTHON="$PWD/.venv/bin/python" npm test
+```
+
+## Coverage
+
 Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HTML fixtures, 29 MCP tool decorators, 25 listed CLI commands/subcommands. Status at `migration/13-finish`: every CLI command and all 29 MCP tools are ported. Offline parity is established for the tested scenarios (fixtures, loopback mock UFPB/SIPAC, disposable store copies), rather than every possible input. The live verification sections record UFPB/SIPAC checks from 2026-12-11 and 2026-12-12; these historical checks were not repeated during the offline review fixes. Live acceptance remains open for UFG/UFCG, submitting write actions, CUDA hardware, and OS keyring write interoperability.
 
 | Surface | Capability | Evidence status |
