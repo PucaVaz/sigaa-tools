@@ -14,17 +14,36 @@ const EXIT_USAGE = 2;
 const UNRESOLVED: ReadonlySet<string> = new Set(["unrecognized", "nav_failed"]);
 
 const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ name, takesValue: true, ...extra });
-const JSON_FLAG: OptionSpec = { name: "--json", takesValue: false };
-
-const NOT_PORTED_SUBCOMMANDS = ["login-probe", "capture", "init", "check"];
+const flag = (name: string): OptionSpec => ({ name, takesValue: false });
+const JSON_FLAG = flag("--json");
+const INSTITUTION = value("--institution");
 
 export const ONBOARD_SPEC: CommandSpec = {
   name: "onboard",
   help: "private institution onboarding harness",
   options: [],
   subcommands: [
-    ...NOT_PORTED_SUBCOMMANDS.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
-    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), value("--institution"), JSON_FLAG] },
+    {
+      name: "login-probe", help: "fingerprint a public login form; does not log in",
+      options: [INSTITUTION, value("--url", { help: "public HTTPS login page for an unregistered institution" }), JSON_FLAG],
+    },
+    {
+      name: "capture", help: "capture private raw pages from the selected account",
+      options: [INSTITUTION, value("--out", { default: "captures" }), flag("--include-matricula"), JSON_FLAG],
+    },
+    { name: "probe", help: "report parser status without student values", options: [value("--from", { dest: "source" }), INSTITUTION, JSON_FLAG] },
+    {
+      name: "init", help: "scaffold an unsupported institution provider",
+      positionals: [{ name: "key" }], options: [value("--host", { required: true })],
+    },
+    {
+      name: "check", help: "scan private data, run tests and lint, check probe",
+      options: [
+        value("--from", { dest: "source", required: true }),
+        value("--explanations", { help: "JSON feature-to-explanation mapping" }), JSON_FLAG,
+        value("--base", { help: "Git ref for scanning committed changes (default: origin/main)" }),
+      ],
+    },
     { name: "report", help: "write compatibility documentation and a PR body", options: [value("--from", { dest: "source", required: true })] },
   ],
 };
