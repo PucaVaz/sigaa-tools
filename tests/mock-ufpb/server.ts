@@ -48,6 +48,13 @@ export const EXTENSION_REGISTRATION_PATH = "/sigaa/extensao/DiscenteExtensao/ins
 export const TAREFA_ATTACHMENT_PATH = "/sigaa/verFoto";
 // Uploaded materials are redirected to the file server; on loopback it shares the origin.
 export const FILE_HOST_PATH = "/arquivos/";
+// Caixa Postal: SIGAA redirects to the mailbox system (sigadmin at UFPB) with a
+// one-time key; on loopback the mailbox shares the origin.
+export const MAILBOX_ENTRY_PATH = "/sigaa/abrirCaixaPostal.jsf";
+export const MAILBOX_INBOX_PATH = "/cxpostal/verCaixadeEntrada.jsf";
+export const MAILBOX_ACTION_PATH = "/cxpostal/caixa_postal.jsf";
+const MAILBOX_PATH_PREFIX = "/cxpostal/";
+const MAILBOX_COOKIE = "JSESSIONID_CXPOSTAL";
 /** Where a dead session lands: /sigaa/portal/discente/ -> /sigaa/ -> /publico/. */
 export const PUBLIC_AREA_PATH = "/publico/";
 const SIGAA_ROOT_PATH = "/sigaa/";
@@ -125,6 +132,9 @@ export interface MockPages {
   /** Replaces every news body page when set. */
   newsBody: string | null;
   curriculum: string;
+  /** Caixa Postal inbox and the page every listed message opens to (TS-only feature). */
+  inbox: string;
+  message: string;
 }
 
 export interface MockUfpbOptions {
@@ -221,6 +231,8 @@ const DEFAULT_PAGES: MockPages = {
   principalExtras: null,
   newsBody: null,
   curriculum: "curriculum.json",
+  inbox: "caixa_postal_inbox.html",
+  message: "caixa_postal_message.html",
 };
 
 const CHANGED_MARKUP_PAGES: Partial<MockPages> = {
@@ -235,6 +247,7 @@ const CHANGED_MARKUP_PAGES: Partial<MockPages> = {
   news: "news_changed_markup.html",
   principalExtras: ["materials_changed_markup.html", "activity_topics_changed_markup.html"],
   newsBody: "news_body_changed_markup.html",
+  inbox: "caixa_postal_inbox_changed_markup.html",
 };
 
 const TURMA_MENU_PAGES: ReadonlyMap<string, keyof MockPages> = new Map([
@@ -307,6 +320,8 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
   const signingKey = randomBytes(RANDOM_HEX_BYTES);
   const challenges = new Map<string, Challenge>();
   const sessions = new Map<string, SessionRecord>();
+  const mailboxKeys = new Set<string>();
+  const mailboxSessions = new Set<string>();
   const requests: MockRequest[] = [];
   const state: MockState = {
     logins: 0,
@@ -490,6 +505,44 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     return htmlReply(html);
   }
 
+  /**
+   * The inbox form's postback. Like SIGAA, a post without the mark-message
+   * select re-renders the inbox; a row's view link opens the message.
+   */
+  function mailboxPostback(fields: Map<string, string>): Reply {
+    const inbox = readFixture(pages.inbox);
+    const viewLink = [...fields.keys()].find(key => /^form:itens:\d+:verMsg$/.test(key));
+    const messageId = fields.get("idMensagem") ?? "";
+    const listed = viewLink !== undefined && inbox.includes(`'${viewLink}','idMensagem':'${messageId}'`);
+    if (!fields.has("form:selectOpMarcarMsg") || !listed) return htmlReply(inbox);
+    return htmlReply(readFixture(pages.message));
+  }
+
+  function mailboxEntry(): Reply {
+    const key = randomBytes(RANDOM_HEX_BYTES).toString("hex");
+    mailboxKeys.add(key);
+    return redirectReply(`${origin}${MAILBOX_INBOX_PATH}?idUsuario=1&sistema=2&id=1&key=${key}`);
+  }
+
+  /**
+   * The mailbox system keeps its own session, opened by the one-time key of
+   * SIGAA's redirect; it never sees SIGAA's cookie (scoped to /sigaa).
+   */
+  function mailboxRoute(request: RecordedRequest, fields: Map<string, string>): Reply {
+    const key = new URL(request.url).searchParams.get("key");
+    if (request.path === MAILBOX_INBOX_PATH && key !== null && mailboxKeys.delete(key)) {
+      const session = randomBytes(RANDOM_HEX_BYTES).toString("hex");
+      mailboxSessions.add(session);
+      return htmlReply(readFixture(pages.inbox), {
+        headers: { "Set-Cookie": `${MAILBOX_COOKIE}=${session}; Path=/cxpostal; HttpOnly` },
+      });
+    }
+    const session = cookieValue(request.headers.cookie, MAILBOX_COOKIE);
+    if (session === null || !mailboxSessions.has(session)) return htmlReply(readFixture("auth_redirect.html"));
+    if (request.path === MAILBOX_ACTION_PATH && request.method === "POST") return mailboxPostback(fields);
+    return htmlReply(readFixture(pages.inbox));
+  }
+
   function pdfReply(label: string): Reply {
     return { status: 200, headers: { "Content-Type": "application/pdf" }, body: syntheticPdf(label) };
   }
@@ -505,6 +558,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     if (path.startsWith(FILE_HOST_PATH)) {
       return { status: 200, headers: { "Content-Type": "application/pdf" }, body: syntheticPdf(`material ${path}`) };
     }
+    if (path.startsWith(MAILBOX_PATH_PREFIX)) return mailboxRoute(request, fields);
     if (!authenticated(request)) return loggedOut(path);
     switch (path) {
       case PORTAL_ENTRY_PATH: return redirectReply(`${origin}${PORTAL_ACTION_PATH}`);
@@ -517,6 +571,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
       case MATRICULA_TURMAS_CURRICULO_PATH: return htmlReply(matriculaSelectedPage());
       case MATRICULA_TURMAS_SELECIONADAS_PATH: return htmlReply(matriculaReceiptPage());
       case EXTENSION_SEARCH_PATH: return extensionSearch(fields);
+      case MAILBOX_ENTRY_PATH: return mailboxEntry();
       case EXTENSION_REGISTRATION_PATH: return htmlReply(readFixture(pages.opportunityReceipt));
       case TAREFA_ATTACHMENT_PATH:
         return {

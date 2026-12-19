@@ -317,3 +317,31 @@ export interface OpenTurma {
   room: string | null;
   capacity: string | null;
 }
+
+// TS-only (no Python equivalent): the SIGAA Caixa Postal. The recipient is
+// always the student, so it is never part of either model.
+
+/** One row of the Caixa Postal inbox, as the list page shows it. */
+export interface MessageSummary {
+  id: string;
+  /** The list cuts long subjects to 50 characters plus "..."; the message page has the full text. */
+  subject: string;
+  /** The sender's SIGAA login. */
+  sender: string;
+  /** The sender's unit, abbreviated with its code. */
+  sender_unit: string;
+  /** "dd/mm/yyyy HH:MM", as SIGAA shows it. */
+  date: string;
+  unread: boolean;
+}
+
+/** One Caixa Postal message, opened. */
+export interface Message {
+  id: string;
+  subject: string;
+  /** The sender's full name. */
+  sender: string;
+  sender_unit: string;
+  date: string;
+  body: string;
+}

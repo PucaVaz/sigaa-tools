@@ -80,6 +80,12 @@ export interface SessionOptions {
   readonly sleep?: Sleep;
 }
 
+/** A page's HTML and the URL it was finally served from. */
+export interface Page {
+  readonly text: string;
+  readonly url: string;
+}
+
 interface Body {
   readonly data?: FormData;
   readonly content?: Buffer;
@@ -129,8 +135,14 @@ export class Session {
     return portalHtml;
   }
 
-  get(url: string): Promise<string> {
-    return this.request("GET", url, {}, true);
+  async get(url: string): Promise<string> {
+    return (await this.request("GET", url, {}, true)).text;
+  }
+
+  /** GET a page and the URL it was served from after redirects. */
+  async getPage(url: string): Promise<Page> {
+    const response = await this.request("GET", url, {}, true);
+    return { text: response.text, url: response.url };
   }
 
   /**
@@ -140,8 +152,8 @@ export class Session {
    * repeated navigation postback with the same page. Never use it for a form
    * that changes account state.
    */
-  postNavigation(url: string, data: FormData): Promise<string> {
-    return this.request("POST", url, { data }, true);
+  async postNavigation(url: string, data: FormData): Promise<string> {
+    return (await this.request("POST", url, { data }, true)).text;
   }
 
   /**
@@ -152,15 +164,10 @@ export class Session {
    * accented character is stored as mojibake. Text the charset cannot
    * represent raises `ValueError` before any request.
    */
-  post(url: string, data: FormData, options: { charset?: string | null } = {}): Promise<string> {
-    if (options.charset === undefined || options.charset === null) return this.request("POST", url, { data });
-    let content: Buffer;
-    try {
-      content = encodeForm(data, options.charset);
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    return this.request("POST", url, { content });
+  async post(url: string, data: FormData, options: { charset?: string | null } = {}): Promise<string> {
+    if (options.charset === undefined || options.charset === null) return (await this.request("POST", url, { data })).text;
+    const content = encodeForm(data, options.charset);
+    return (await this.request("POST", url, { content })).text;
   }
 
   /** POST expecting a binary download (e.g. a PDF). Re-logins if bounced. */
@@ -208,7 +215,7 @@ export class Session {
     this.client.close();
   }
 
-  private async request(method: string, url: string, body: Body, resendable = false): Promise<string> {
+  private async request(method: string, url: string, body: Body, resendable = false): Promise<HttpResponse> {
     if (!this.authenticated) await this.login();
     const send = () => (resendable ? this.sendWithResends(method, url, body) : this.send(method, url, body));
     let response = await send();
@@ -219,7 +226,7 @@ export class Session {
         throw new AuthError("session lost and re-login did not restore it");
       }
     }
-    return response.text;
+    return response;
   }
 
   private async sendWithResends(method: string, url: string, body: Body): Promise<HttpResponse> {
