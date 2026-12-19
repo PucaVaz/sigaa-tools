@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 
 import { STAGE_AUTH, STAGE_NETWORK, UnsafeUrlError, errorStage } from "../../packages/core/src/domain/errors.js";
 import {
+  CookieJar,
   ConnectError,
   HTTPStatusError,
   ReadTimeout,
@@ -356,4 +357,11 @@ test("extract_viewstate and encode_form match the Python reference", t => {
       typescript: () => ({ $bytes: encodeForm(data, charset).toString("base64") }),
     })),
   ]);
+});
+
+test("reject single-label cookie domains but retain valid parent domains", () => {
+  const jar = new CookieJar();
+  const url = new URL("https://portal.example.br/");
+  jar.extract(url, ["wide=1; Domain=.br", "bare=1; Domain=br", "valid=1; Domain=.example.br"]);
+  assert.equal(jar.header(url), "valid=1");
 });
