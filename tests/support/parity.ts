@@ -239,11 +239,11 @@ function environment(side: Side, box: Sandbox, institution = "ufpb", columns = D
     HOME: box.dir,
     SIGAA_DB: box.store,
     SIGAA_INSTITUTION: institution,
+    PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring",
     TZ: process.env.TZ ?? "America/Fortaleza",
   };
   if (side === "python") {
     env.PYTHONPATH = resolve(".");
-    env.PYTHON_KEYRING_BACKEND = "keyring.backends.null.Keyring";
     env.PYTHONIOENCODING = "utf-8";
   }
   return env;
