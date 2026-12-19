@@ -34,14 +34,13 @@ Keep shared Python-compatible helpers before their consumers. Split commits
 that mix parser code with clients, rather than assigning all of a branch to
 one PR. Flatten merges only while retaining every side-branch change.
 
-## Endpoint verification
+## Initial verification before review fixes
 
 Each reconstructed tip was archived into a separate clean directory and ran
 `SIGAA_REFERENCE_PYTHON=… npm test` offline, using loopback mocks. The Metal
 addon was available; the single skip from PR 2 onward is the NVIDIA device test.
 Ruff passes at every tip. The final tip also passes Python pytest (858 passed,
-28 skipped) and the six installed-package smoke checks. No university server
-was contacted while preparing this stack.
+28 skipped) and the six installed-package smoke checks. Stack assembly used offline tests. The earlier live runs on the migration branches are documented in [compatibility](compatibility.md).
 
 | PR | Branch | Passed | Skipped |
 |---|---|---:|---:|
