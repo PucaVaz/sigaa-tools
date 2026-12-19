@@ -29,6 +29,7 @@ import { UfcgNavigator, PROFILE as UFCG } from "../../packages/sigaa-client/src/
 import { UfgNavigator, PROFILE as UFG } from "../../packages/sigaa-client/src/institutions/ufg.js";
 import { authenticatedPortal } from "../../packages/sigaa-client/src/parsers/authentication.js";
 import { assertParity, type ParityCase, readFixture } from "../support/parser-parity.js";
+import { SHIPPED_PROVIDERS } from "../support/pristine-registry.js";
 import {
   formFields,
   type Handler,
@@ -192,7 +193,10 @@ test("parse_cookie_header matches the Python reference", t => {
 test("the registry resolves the default first and refuses unknown keys", () => {
   assert.equal(getInstitution().profile.key, DEFAULT);
   assert.equal(getInstitution(null).profile.key, DEFAULT);
-  assert.deepEqual(allInstitutions().map(i => i.profile.key), ["ufpb", "ufcg", "ufg"]);
+  // A branch onboarding a new institution lists one more provider; the shipped ones keep this order.
+  const keys = allInstitutions().map(i => i.profile.key);
+  assert.deepEqual(keys.filter(key => SHIPPED_PROVIDERS.includes(key)), ["ufpb", "ufcg", "ufg"]);
+  assert.equal(keys[0], DEFAULT);
   assert.throws(() => getInstitution("unknown"), (error: unknown) =>
     error instanceof Error && error.name === "ValueError" && error.message === "unknown institution: 'unknown'");
   // The setup wizard offers only onboarded institutions.
