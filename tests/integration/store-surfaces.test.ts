@@ -102,9 +102,9 @@ test("CLI reads a store it creates, writes ics files and keeps unported commands
     const download = run("materials", "--download", "990001");
     assert.equal(download.status, 1);
     assert.match(download.stderr, /not available/);
-    const sync = run("sync");
-    assert.equal(sync.status, 2);
-    assert.match(sync.stderr, /not ported/);
+    const onboard = run("onboard");
+    assert.equal(onboard.status, 2);
+    assert.match(onboard.stderr, /not ported/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -116,7 +116,7 @@ test("MCP advertises exactly the ported store-backed tools, in reference order",
     const expected = [
       "sigaa_list_classes", "sigaa_list_professors", "sigaa_list_news", "sigaa_get_news_body",
       "sigaa_list_materials", "sigaa_get_schedule", "sigaa_list_grades", "sigaa_get_turma_grades",
-      "sigaa_list_deadlines", "sigaa_export_ics", "sigaa_whats_new",
+      "sigaa_list_deadlines", "sigaa_export_ics", "sigaa_whats_new", "sigaa_sync",
     ];
     assert.deepEqual((await listTools(env)).map(tool => tool.name), expected);
     assert.deepEqual((await listTools({ ...env, SIGAA_MODE: "hosted" })).map(tool => tool.name), expected,
