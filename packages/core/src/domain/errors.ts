@@ -69,11 +69,14 @@ export class UnsafeUrlError extends SigaaError {
   }
 }
 
+/** Structural page digest (counts and hashes only, never page values). */
+export type PageFingerprint = Readonly<Record<string, string | number>>;
+
 export class UnrecognizedPageError extends ParseError {
   readonly feature: string;
-  readonly fingerprint: string;
+  readonly fingerprint: PageFingerprint | string;
 
-  constructor(feature: string, fingerprint: string) {
+  constructor(feature: string, fingerprint: PageFingerprint | string) {
     super(`unrecognized ${feature} page`);
     this.feature = feature;
     this.fingerprint = fingerprint;
