@@ -10,27 +10,26 @@ Instale o projeto, configure os recursos acadêmicos e faça sua primeira consul
 
 ## Pré-requisitos
 
-- **Python 3.11+**
+- **Node.js 24+**
 - Uma conta no **SIGAA UFPB** para recursos acadêmicos autenticados. A consulta pública do SIPAC não exige conta
 
 ## 1. Instalar
 
-<Steps>
-  <Step title="Clone o repositório">
-    ```bash
-    git clone https://github.com/PucaVaz/sigaa-for-ai-agents.git
-    cd sigaa-for-ai-agents
-    ```
-  </Step>
-  <Step title="Crie o ambiente virtual e instale">
-    ```bash
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -e ".[mcp,dev]"
-    ```
-    Isso disponibiliza o comando `sigaa`.
-  </Step>
-</Steps>
+```bash
+npm install -g sigaa-tools
+```
+
+Isso disponibiliza os comandos `sigaa` (CLI) e `sigaa-mcp` (servidor MCP).
+
+<Accordion title="Rodar a partir do código-fonte">
+```bash
+git clone https://github.com/PucaVaz/sigaa-tools.git
+cd sigaa-tools
+npm ci
+npm run build
+npm link
+```
+</Accordion>
 
 ## 2. Fazer login
 

@@ -10,16 +10,18 @@ Friendly CLI and MCP server for **SIGAA UFPB** and **SIPAC** public process look
 
 ## Quickstart
 
-**Step 1:** Install [uv](https://docs.astral.sh/uv/) (once only):
+**Step 1:** Install [Node.js](https://nodejs.org/) 24 or later (once only):
 ```bash
-brew install uv
-# or: curl -LsSf https://astral.sh/uv/install.sh | sh
+brew install node
+# or use your platform's installer, nvm, fnm, etc.
 ```
 
 **Step 2:** Install sigaa:
 ```bash
-uv tool install "sigaa-tools[mcp] @ git+https://github.com/PucaVaz/sigaa-tools"
+npm install -g sigaa-tools
 ```
+
+This installs two commands, `sigaa` (the CLI) and `sigaa-mcp` (the MCP server).
 
 **Step 3:** Run the setup wizard:
 ```bash
@@ -171,10 +173,8 @@ empty and every store-backed tool returns nothing. Its writes are confined to
 `SIGAA_DB`. No MCP tool mutates SIGAA state in any mode: enrollment
 selection and confirmation are deliberately CLI-only.
 
-The mode is applied at import, so it holds whether the server is started via
-`sigaa-mcp`, `python -m sigaa.mcp_server`, or by importing `mcp` from
-`sigaa.mcp_server` and mounting it. Withheld tools are removed from the tool
-manager, so they are uncallable rather than merely hidden. An unrecognized
+The mode is applied when `sigaa-mcp` starts. Withheld tools are never
+registered, so they are uncallable rather than merely hidden. An unrecognized
 `SIGAA_MODE` raises at startup instead of falling back to `local`.
 
 A hosted deployment must also set `SIGAA_DB` and `SIGAA_DOWNLOAD_DIR` per
@@ -216,6 +216,11 @@ Keyring-first, env-second. Never commit credentials, cookies, downloaded live HT
 
 `sigaa init` stores your SIGAA password securely in your OS keyring and verifies the login. Public SIPAC queries do not need credentials.
 
+The keyring is the macOS Keychain (through `/usr/bin/security`) or, on Linux, the
+Secret Service (through `secret-tool`, from `libsecret-tools` or your distro's
+equivalent). On Windows there is no keyring backend yet: use the environment
+variables below.
+
 After `sigaa login`, no environment variables are needed. For headless
 environments without a keyring: `export SIGAA_USER=username SIGAA_PASS=password`
 (plaintext password files are not recommended). Optional: `SIGAA_DB=/path/to/sigaa.db` to override the store location.
@@ -228,19 +233,15 @@ beyond what the tool can answer, `sync` and `watch` fail at stage `auth`; if it
 replaces the captcha or the login page changes shape, they fail at stage
 `parse`. Either way the password is never posted on a guess.
 
-On an Apple-silicon Mac you can make the solve faster with the optional Metal
-backend: `uv tool install --force "sigaa-tools[metal] @ git+..."` (or
-`pip install 'sigaa-tools[metal]'`). The GPU shader compiles at runtime from
-embedded source — no Xcode needed — and is self-checked against the CPU solver
-on first use; any problem falls back to CPU silently. Force a backend with
-`SIGAA_ALTCHA_BACKEND=cpu|metal|cuda|auto` (default `auto`). The GPU is only
-used for this tool's own logins, one solve per login.
-
-On Windows or Linux with an NVIDIA GPU, the optional CUDA backend does the same:
-`pip install 'sigaa-tools[cuda]'` (`cuda-bindings` plus the `nvidia-cuda-nvrtc`
-wheel). The kernel compiles at runtime through NVRTC, so no CUDA Toolkit or
-`nvcc` is needed — only the NVIDIA driver. It is self-checked the same way and
-falls back to CPU on any problem; `auto` tries Metal, then CUDA, then CPU.
+The npm package solves it on the CPU. Optional GPU backends exist as native
+addons that you build from a checkout of this repository: `npm run build:metal`
+on an Apple-silicon Mac (needs the Xcode Command Line Tools), or
+`npm run build:cuda` on Linux with an NVIDIA GPU (needs a C++ compiler; at run
+time it loads the NVIDIA driver and NVRTC libraries). Each is self-checked against the CPU solver on first use,
+and any problem falls back to CPU silently. Force a backend with
+`SIGAA_ALTCHA_BACKEND=cpu|metal|cuda|auto` (default `auto`, which tries Metal,
+then CUDA, then CPU). The GPU is only used for this tool's own logins, one solve
+per login.
 
 ## Advanced manual configuration
 
@@ -255,12 +256,8 @@ Run with `sigaa-mcp` (stdio). Wire into Claude Code via `.mcp.json`:
 {
   "mcpServers": {
     "sigaa": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "sigaa-tools[mcp] @ git+https://github.com/PucaVaz/sigaa-tools",
-        "sigaa-mcp"
-      ]
+      "command": "npx",
+      "args": ["-y", "--package", "sigaa-tools", "sigaa-mcp"]
     }
   }
 }
@@ -277,7 +274,7 @@ socket at `$XDG_RUNTIME_DIR/bus`, then `/run/user/<current UID>/bus`, before
 initializing keyring. An explicitly configured address is never replaced.
 This does not unlock a locked keyring or bypass sandbox permissions. Keyring
 access errors are reported on stderr with the exception type, without secret
-values; restart an already running MCP server after updating the code.
+values; restart an already running MCP server after updating the package.
 
 ### Manual scheduled polling
 
@@ -293,7 +290,8 @@ values; restart an already running MCP server after updating the code.
   <key>Label</key><string>ai.sigaa.sync</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/you/.local/bin/sigaa</string>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/opt/homebrew/bin/sigaa</string>
     <string>sync</string>
   </array>
   <key>EnvironmentVariables</key>
@@ -302,27 +300,29 @@ values; restart an already running MCP server after updating the code.
 </dict></plist>
 ```
 
-`uv tool install` puts `sigaa` in `~/.local/bin`; launchd needs it spelled out in
-full, since it does not expand `~`. Run `which sigaa` to confirm yours.
+launchd does not search your `PATH` and does not expand `~`, so both `node` and
+`sigaa` are spelled out in full. Run `which node` and `which sigaa` to get yours;
+with nvm or fnm they change when you switch Node versions. `sigaa init` writes
+this file with the right paths.
 
-**Linux (cron)**: `*/30 * * * * $HOME/.local/bin/sigaa watch --once --bodies --jsonl --fail-on-error`
-(account and password from `sigaa login`; `SIGAA_USER`/`SIGAA_PASS` only where no keyring is reachable).
+**Linux (cron)**: `*/30 * * * * /usr/bin/node /usr/local/bin/sigaa watch --once --bodies --jsonl --fail-on-error`
+(use the paths from `which node` and `which sigaa`; cron's `PATH` usually has neither).
+Account and password come from `sigaa login`; set `SIGAA_USER`/`SIGAA_PASS` only where no keyring is reachable.
 
 ## Architecture
 
 ```
-sigaa/
-  config.py     endpoints, JSF constants, slot-time table, creds resolution
-  http.py       session: cookie jar, ViewState, re-login + retry
-  auth.py       login flow
-  client.py     SigaaClient -> domain models
-  sipac.py      unauthenticated public SIPAC process client + JSON contract
-  models.py     Student, Turma, NewsItem, Schedule, CurriculumStatus
-  parsers/      portal, news, schedule, curriculum, transcript, extensão, SIPAC process
-  store/        SQLite db + repository (dedup, queries)
-  services/     sync (fetch -> diff -> persist)
-  cli.py        command line
-  mcp_server.py agent tools
+apps/
+  cli/              `sigaa` command line
+  mcp-local/        `sigaa-mcp` stdio server
+packages/
+  core/             domain models, capabilities, slot-time table, features
+  credentials/      settings and OS keyring access
+  sigaa-client/     HTTP session, login (ALTCHA), institutions, parsers, SIPAC, sync
+  storage-sqlite/   SQLite store + repository (node:sqlite)
+  mcp/              MCP tool definitions, validation and dispatch
+sigaa/              the original Python implementation, kept as the reference
+                    the TypeScript build is compared against in tests
 ```
 
 Adding a feature (materials, attendance) = a parser + client method and a
@@ -332,19 +332,24 @@ curriculum progress, official CRA, academic documents, extension
 participations, and ICS export.
 Public SIPAC administrative-process consultation is also available live.
 
-`exporters/` turns store data into interchange formats (currently `ics`).
+The ICS exporter turns store data into a calendar file.
 
 ## Schedule decoding
 
 `6M2345` → Fri (day 6) morning slots 2–5. Days 2=Mon..7=Sat, shift M/T/N.
-Clock times in `config.SLOT_TIMES_UNCONFIRMED` are an **unconfirmed** default —
+Clock times in the institution slot-time table are an **unconfirmed** default —
 verify against a turma's "Plano de Curso" before using them for calendar export.
 
 ## Tests
 
 ```bash
-pytest        # offline: parsers run on fixtures, store on in-memory sqlite
+npm test      # offline: parsers on fixtures, client against a local mock SIGAA
+npm run lint && npm run typecheck
 ```
+
+Set `SIGAA_REFERENCE_PYTHON` to a Python with this repository's `[mcp,dev]`
+extras installed to also compare every surface with the Python reference;
+without it, those comparisons are skipped. CI always runs them.
 
 ## Contributing
 
@@ -352,8 +357,8 @@ Interested in hacking on sigaa-tools? See [CONTRIBUTING.md](CONTRIBUTING.md) for
 
 ## Security
 
-Single-user, local-first tool. `config.py` reads credentials from keyring first
-and environment variables second. The SQLite db is local and may contain student
+Single-user, local-first tool. Credentials are read from the keyring first and
+environment variables second. The SQLite db is local and may contain student
 data copied from SIGAA. `.gitignore` excludes `*.db`, `.env`, and live HTML
 dumps, but review generated files before sharing logs, issues, or screenshots.
 The SIPAC process feature is read-only and public; it does not send stored

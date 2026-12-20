@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "sigaa": {
-      "command": "uv",
-      "args": ["run", "--extra", "mcp", "sigaa-mcp"]
+      "command": "node",
+      "args": ["dist/apps/mcp-local/src/main.js"]
     }
   }
 }

@@ -49,30 +49,20 @@ CI tests and linting run automatically on every PR. If tests fail, push fixes to
 
 Requirements:
 
-- Python 3.11+
+- Node.js 24+
 - Git
 - A SIGAA account only if you need to test networked commands
+- Optional: [uv](https://docs.astral.sh/uv/) and Python 3.13, to run the
+  comparisons with the Python reference locally (CI always runs them)
 
-Clone the repository and install it in editable mode:
-
-```bash
-git clone https://github.com/PucaVaz/sigaa-for-ai-agents.git
-cd sigaa-for-ai-agents
-python -m venv .venv
-```
-
-Linux/macOS:
+Clone the repository, install, build and link the commands:
 
 ```bash
-source .venv/bin/activate
-pip install -e ".[mcp,dev]"
-```
-
-Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[mcp,dev]"
+git clone https://github.com/PucaVaz/sigaa-tools.git
+cd sigaa-tools
+npm ci
+npm run build
+npm link        # puts `sigaa` and `sigaa-mcp` from your checkout on PATH
 ```
 
 To configure local credentials:
@@ -84,11 +74,10 @@ sigaa init
 You can also use `SIGAA_USER`, `SIGAA_PASS`, and `SIGAA_DB`, but keep those
 values out of Git.
 
-The repository's committed `.mcp.json` runs the MCP server from your checkout
-via `uv run --extra mcp sigaa-mcp`, so agents you point at this repo exercise
-your local changes rather than a published build. Install
-[uv](https://docs.astral.sh/uv/) if you want that; the venv flow above works
-fine without it.
+The repository's committed `.mcp.json` runs the MCP server from your checkout's
+build (`node dist/apps/mcp-local/src/main.js`), so agents you point at this repo
+exercise your local changes rather than the published package. Run
+`npm run build` after changing code.
 
 ### First-Time Contributor?
 
@@ -107,7 +96,16 @@ Welcome! If this is your first contribution, here's what to expect:
 Tests should be offline and based on sanitized fixtures:
 
 ```bash
-pytest
+npm test
+npm run lint
+npm run typecheck
+```
+
+To also compare every surface with the Python reference in `sigaa/`, as CI does:
+
+```bash
+uv sync --locked --python 3.13.12 --extra mcp --extra dev
+SIGAA_REFERENCE_PYTHON="$PWD/.venv/bin/python" npm test
 ```
 
 If a change needs new SIGAA HTML, only commit a sanitized version under
@@ -117,14 +115,18 @@ If a change needs new SIGAA HTML, only commit a sanitized version under
 
 The project is organized in layers:
 
-- `sigaa/parsers/`: SIGAA HTML into structured data.
-- `sigaa/client.py`: authenticated navigation and high-level calls.
-- `sigaa/store/`: local SQLite persistence.
-- `sigaa/services/`: sync and application rules.
-- `sigaa/cli.py`: terminal commands.
-- `sigaa/mcp_server.py`: MCP tools for agents.
-- `tests/`: offline tests with fixtures.
+- `packages/sigaa-client/src/parsers/`: SIGAA HTML into structured data.
+- `packages/sigaa-client/src/client.ts`: authenticated navigation and high-level calls.
+- `packages/storage-sqlite/`: local SQLite persistence.
+- `packages/sigaa-client/src/services/`: sync and application rules.
+- `apps/cli/`: terminal commands.
+- `packages/mcp/`: MCP tools for agents; `apps/mcp-local/` starts the server.
+- `tests/`: offline tests with fixtures and a mock SIGAA.
 - `docs/`: user documentation.
+- `sigaa/`: the original Python implementation, kept as the reference the
+  TypeScript build is compared against. New features go in TypeScript; a
+  feature the reference lacks is listed under "TS-only features" in
+  `docs/migration/compatibility.md`.
 
 A typical feature change looks like this:
 
@@ -150,7 +152,7 @@ MCP tools should be predictable for agents:
 
 - Keep changes small and focused.
 - Preserve existing APIs and naming where possible.
-- Isolate HTML-specific changes inside `sigaa/parsers/`.
+- Isolate HTML-specific changes inside `packages/sigaa-client/src/parsers/`.
 - Prefer deterministic fixture-based tests over tests against the live SIGAA
   site.
 - Write useful error messages for both CLI and MCP users.
@@ -173,7 +175,7 @@ Do not include personal data or credentials.
 Before opening a PR:
 
 ```bash
-pytest
+npm test && npm run lint && npm run typecheck
 ```
 
 Recommended checklist:
@@ -197,12 +199,17 @@ format with fake information or ask for guidance in the issue.
 
 ## Release Process
 
-Maintainers can publish new releases to PyPI via GitHub Actions:
+Releases are published to npm as `sigaa-tools` by GitHub Actions, through npm
+trusted publishing (no token is stored in the repository):
 
-1. **Update the version** in `sigaa/__init__.py` (e.g., `__version__ = "0.2.0"`).
+1. **Update the version** in `package.json` (e.g. `npm version 0.3.1 --no-git-tag-version`,
+   which also updates `package-lock.json`).
 2. **Commit and push** the change to `main`.
-3. **Create a git tag** matching the version: `git tag v0.2.0 && git push origin v0.2.0`.
-4. **GitHub Actions** (`publish.yml`) automatically builds the package and pushes to PyPI.
+3. **Create a git tag** matching the version: `git tag v0.3.1 && git push origin v0.3.1`.
+4. **GitHub Actions** (`publish.yml`) checks that the tag matches `package.json`,
+   runs the tests (with the Python comparisons), lint and the pack smoke test, and
+   publishes to npm with provenance.
 
-Note: The package version is read from `sigaa/__version__` at build time, so a single source of truth is maintained.
-
+The trusted publisher is configured on npmjs.com, in the `sigaa-tools` package
+settings: repository `PucaVaz/sigaa-tools`, workflow `publish.yml`. The workflow
+filename must match.
