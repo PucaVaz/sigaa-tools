@@ -104,7 +104,9 @@ export interface SigaaClientOptions {
 export class SigaaClient {
   readonly profile: InstitutionProfile;
   readonly navigator: Navigator;
-  private readonly session: Session;
+  // Onboarding capture (onboard/features.ts) drives the same navigation steps
+  // the reference's fetchers call on the client, so these members are not private.
+  readonly session: Session;
   private portalHtml: string | null = null;
   private readonly spentPrincipals = new Set<string>();
 
@@ -119,7 +121,7 @@ export class SigaaClient {
     });
   }
 
-  private async portal(): Promise<string> {
+  async portal(): Promise<string> {
     if (this.portalHtml === null) this.portalHtml = await this.session.login();
     return this.portalHtml;
   }
@@ -369,7 +371,7 @@ export class SigaaClient {
   }
 
   /** Click a portal sidebar menu item by its visible text via JSF postback. */
-  private async portalMenuPost(linkText: string): Promise<string> {
+  async portalMenuPost(linkText: string): Promise<string> {
     return this.navigator.portalMenuPost(this.session, await this.portal(), linkText);
   }
 
@@ -425,7 +427,7 @@ export class SigaaClient {
    * `enterTurma` round-trip -- honoured only for the first postback built
    * from that page, see `principalForPostback`.
    */
-  private async turmaMenuPost(turma: Turma, linkText: string, turmaHtml: string | null = null): Promise<string> {
+  async turmaMenuPost(turma: Turma, linkText: string, turmaHtml: string | null = null): Promise<string> {
     const principal = await this.principalForPostback(turma, turmaHtml);
     const page = await this.navigator.turmaMenuPost(this.session, principal, linkText);
     return requireTurma(page, turma);
@@ -481,7 +483,7 @@ export class SigaaClient {
   }
 
   /** Replay the portal deadline anchor's postback to render the event page. */
-  private async openEvent(eventId: string): Promise<string> {
+  async openEvent(eventId: string): Promise<string> {
     return this.navigator.openEvent(this.session, await this.portal(), eventId);
   }
 
