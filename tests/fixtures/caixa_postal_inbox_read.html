@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html class="background" xmlns="http://www.w3.org/1999/xhtml">
+<head></head>
+<body>
+
+<div id="container">
+
+<div id="cabecalho">
+<div id="info-sistema">
+
+	
+
+	
+		<title>SIGAA - Sistema Integrado de Gest&#227;o de Atividades Acad&#234;micas</title>
+		<h1><span>UFPB - SIGAA </span> -</h1>
+		<h3>Sistema Integrado de Gest&#227;o de Atividades Acad&#234;micas</h3>
+	
+
+	
+
+	
+	
+	
+
+	
+ 
+
+	<div id="tempoSessao"></div>
+	<span class="sair-sistema">
+		
+		
+			<a href="/cxpostal/sairCaixaPostal.jsf"> SAIR </a>
+		
+	</span>
+
+</div>
+ 
+
+<div id="painel-usuario"
+	>
+
+	<div id="menu-usuario">
+	<ul>
+		<li></li><li></li>
+		
+			
+			
+
+				<li class="menus"><a href="/cxpostal/entrarSistema.jsf">Voltar
+				ao SIGAA</a></li>
+
+			
+			
+			
+			
+		
+	</ul>
+
+	</div>
+	<div id="info-usuario">
+	<p class="usuario">
+		<span title="ALUNO EXEMPLO">ALUNO E. EXEMPLO</span>
+	</p>
+	</div>
+</div>
+
+</div>
+
+
+<div id="conteudo">
+
+</div>
+
+  
+
+<link rel="stylesheet" type="text/css"
+	href="/shared/css/mailbox_novo.css" />
+
+<span id="j_id_jsp_112953539_1"></span>
+
+
+	
+	
+	
+	<style type="text/css">
+.esquerda {
+	text-align: left;
+}
+
+.direita {
+	text-align: right;
+}
+
+.centro {
+	text-align: center;
+}
+</style>
+
+	
+
+	
+<form id="form" name="form" method="post" action="/cxpostal/caixa_postal.jsf" enctype="application/x-www-form-urlencoded">
+<input type="hidden" name="form" value="form" />
+
+		<h2 class="title">Caixa Postal</h2>
+
+		<table width="100%" cellspacing="0" cellpadding="0" align="center">
+			<tr>
+				<td><b><font color="black"> Por favor, leia as
+				mensagens em <font color="red"><u>VERMELHO</u></font> antes de
+				Entrar no Sistema&nbsp;&nbsp; </b></td>
+			</tr>
+		</table>
+
+		<div id="mailbox" class="mailbox">
+
+		<div id="pastas" class="pastas">
+		<ul>
+			<li class="inbox">
+
+<a id="form:cxEntrada" href="#" title="Caixa de Entrada" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:cxEntrada':'form:cxEntrada'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_inbox.png" />
+				</a></li>
+			<li class="sent"><a id="form:cxSaida" href="#" title="Caixa de Sa&iacute;da" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:cxSaida':'form:cxSaida'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_sent.png" />
+				</a></li>
+			<li class="trash"><a id="form:cmdLixeira" href="#" title="Lixeira" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:cmdLixeira':'form:cmdLixeira'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_trash.png" />
+				</a></li>
+			<li class="enviar"><a id="form:cmdMsg" href="#" title="Enviar Mensagem" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:cmdMsg':'form:cmdMsg'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_enviar.png" />
+				</a></li>
+			<li class="remover">
+			<a href="#" id="form:cmdRemove" name="form:cmdRemove" onclick="if (!confirm('Deseja realmente remover a mensagem?')) return false;A4J.AJAX.Submit('form',event,{'similarityGroupingId':'form:cmdRemove','parameters':{'form:cmdRemove':'form:cmdRemove'} ,'containerId':'j_id_jsp_112953539_0'} );return false;" title="Remover Mensagem">
+					<img src="/shared/img/caixa_postal/bt_remover.png" />
+				</a></li>
+
+			
+			<li class="marcarMsg"><select id="form:selectOpMarcarMsg" name="form:selectOpMarcarMsg" size="1" onchange="A4J.AJAX.Submit('form',event,{'similarityGroupingId':'form:j_id_jsp_112953539_18','parameters':{'form:j_id_jsp_112953539_18':'form:j_id_jsp_112953539_18'} ,'containerId':'j_id_jsp_112953539_0'} )">	<option value="8" selected="selected">-- Marcar Mensagem --</option>
+	<option value="11">Marcar todas como lidas</option>
+	<option value="10">Marcar como n&atilde;o lida</option>
+	<option value="9">Marcar como lida</option>
+</select>
+			</li>
+            <li class="buscarMsg">
+            	<a id="form:cmdBusca" href="#" title="Busca" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:cmdBusca':'form:cmdBusca'},'');}return false">
+                 	<img src="/shared/img/caixa_postal/bt_buscar.png" />
+             	</a>
+             </li>
+
+		</ul>
+		</div>
+		
+		<div style="position: relative;">
+			
+        </div>
+		<div id="mensagens" class="mensagens">
+		<table width="100%" cellspacing="0">
+			<caption>Caixa de Entrada</caption>
+			<tr>
+				<td colspan="5"><span id="form:listaMensagens"><table class="rich-table " id="form:itens" style="width: 100%; border: 0" align="center" border="0" cellpadding="0" cellspacing="0"><colgroup span="5"></colgroup><thead class="rich-table-thead"><tr class="rich-table-subheader "><th class="rich-table-subheadercell  " scope="col" id="form:itens:j_id_jsp_112953539_39header"><div id="form:itens:j_id_jsp_112953539_39header:sortDiv"><a href="#" id="form:itens:cmdlnkTodos" name="form:itens:cmdlnkTodos" onclick="A4J.AJAX.Submit('form',event,{'similarityGroupingId':'form:itens:cmdlnkTodos','parameters':{'form:itens:cmdlnkTodos':'form:itens:cmdlnkTodos'} ,'containerId':'j_id_jsp_112953539_0'} );return false;">
+											Todos
+										</a></div></th><th class="rich-table-subheadercell  " scope="col" id="form:itens:j_id_jsp_112953539_42header"><div id="form:itens:j_id_jsp_112953539_42header:sortDiv">
+										<div class="esquerda">Assunto</div>
+									</div></th><th class="rich-table-subheadercell  " scope="col" id="form:itens:colunaRemetenteheader"><div id="form:itens:colunaRemetenteheader:sortDiv">
+	                                        <div class="esquerda">Remetente</div>
+	                                    </div></th><th class="rich-table-subheadercell  " scope="col" id="form:itens:j_id_jsp_112953539_70header"><div id="form:itens:j_id_jsp_112953539_70header:sortDiv">Anexo</div></th><th class="rich-table-subheadercell  " scope="col" id="form:itens:j_id_jsp_112953539_75header"><div id="form:itens:j_id_jsp_112953539_75header:sortDiv">Data</div></th></tr></thead><tbody id="form:itens:tb"><tr class="rich-table-row rich-table-firstrow linhaPar"><td class="rich-table-cell " id="form:itens:0:j_id_jsp_112953539_39" style="border : 0; width: 5%; align: center;">
+								
+																										
+								
+								<div></div>
+								<center><input id="form:itens:0:checkSelecionada" type="checkbox" name="form:itens:0:checkSelecionada" /></center>
+							</td><td class="rich-table-cell " id="form:itens:0:j_id_jsp_112953539_42" style="border : 0; width: 40%"><a id="form:itens:0:verMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:0:verMsg':'form:itens:0:verMsg','idMensagem':'5822870'},'');}return false"><img id="form:itens:0:envelopeAberto" src="/cxpostal/img/email_open.gif" alt="Lida" title="Mensagem lida" />
+									
+									
+								&nbsp;	
+								</a><a id="form:itens:0:tituloResumido" href="#" style="font-weight: normal; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:0:tituloResumido':'form:itens:0:tituloResumido','idMensagem':'5822870'},'');}return false">[TESTE 2026.2] - Mensagem de exemplo sobre a ativi...</a></td><td class="rich-table-cell " id="form:itens:0:colunaRemetente" style="border : 0; width: 25%; text-align: left;"><a id="form:itens:0:verMsgRemetente" href="#" style="font-weight: normal; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:0:verMsgRemetente':'form:itens:0:verMsgRemetente','idMensagem':'5822870'},'');}return false"><span id="form:itens:0:panelRemetente"><span style="">yuska</span> / <span style="">CI - DI (11.01.34.01.01)</span></span></a></td><td class="rich-table-cell " id="form:itens:0:j_id_jsp_112953539_70" style="border : 0; width: 3%">
+							    
+                                    
+                                
+								<center><a id="form:itens:0:msgLerMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:0:msgLerMsg':'form:itens:0:msgLerMsg','idMensagem':'5822870'},'');}return false"></a></center>
+							</td><td class="rich-table-cell " id="form:itens:0:j_id_jsp_112953539_75" style="border : 0; width: 12%;padding:0;margin:0;text-align:center;">
+								
+									
+								
+								<center><a id="form:itens:0:datacadastrostr" href="#" style="font-weight: normal;color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:0:datacadastrostr':'form:itens:0:datacadastrostr','idMensagem':'5822870'},'');}return false">18/12/2026 18:31</a> </center>
+							</td></tr><tr class="rich-table-row linhaImpar"><td class="rich-table-cell " id="form:itens:1:j_id_jsp_112953539_39" style="border : 0; width: 5%; align: center;">
+								
+																										
+								
+								<div></div>
+								<center><input id="form:itens:1:checkSelecionada" type="checkbox" name="form:itens:1:checkSelecionada" /></center>
+							</td><td class="rich-table-cell " id="form:itens:1:j_id_jsp_112953539_42" style="border : 0; width: 40%"><a id="form:itens:1:verMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:1:verMsg':'form:itens:1:verMsg','idMensagem':'5684333'},'');}return false"><img id="form:itens:1:envelopeFechado" src="/cxpostal/img/email2.png" alt="N&atilde;o Lida" title="Mensagem n&atilde;o lida" />
+									
+									
+								&nbsp;	
+								</a><a id="form:itens:1:msgResumido" href="#" style="font-weight: bold; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:1:msgResumido':'form:itens:1:msgResumido','idMensagem':'5684333'},'');}return false">Matr&iacute;cula exclusiva para INTERNATO DE MEDICINA</a></td><td class="rich-table-cell " id="form:itens:1:colunaRemetente" style="border : 0; width: 25%; text-align: left;"><a id="form:itens:1:verMsgRemetente" href="#" style="font-weight: bold; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:1:verMsgRemetente':'form:itens:1:verMsgRemetente','idMensagem':'5684333'},'');}return false"><span id="form:itens:1:panelRemetente"><span style="font-weight: bold">uyguaciara</span> / <span style="font-weight: bold">CE - DFE (11.01.18.04)</span></span></a></td><td class="rich-table-cell " id="form:itens:1:j_id_jsp_112953539_70" style="border : 0; width: 3%">
+							    
+                                    
+                                
+								<center><a id="form:itens:1:msgLerMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:1:msgLerMsg':'form:itens:1:msgLerMsg','idMensagem':'5684333'},'');}return false"></a></center>
+							</td><td class="rich-table-cell " id="form:itens:1:j_id_jsp_112953539_75" style="border : 0; width: 12%;padding:0;margin:0;text-align:center;">
+								
+									
+								
+								<center><a id="form:itens:1:datacadastrostrMsg" href="#" style="font-weight: bold;color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:1:datacadastrostrMsg':'form:itens:1:datacadastrostrMsg','idMensagem':'5684333'},'');}return false">13/01/2025 15:39</a> </center>
+							</td></tr><tr class="rich-table-row linhaPar"><td class="rich-table-cell " id="form:itens:2:j_id_jsp_112953539_39" style="border : 0; width: 5%; align: center;">
+								
+																										
+								
+								<div></div>
+								<center><input id="form:itens:2:checkSelecionada" type="checkbox" name="form:itens:2:checkSelecionada" /></center>
+							</td><td class="rich-table-cell " id="form:itens:2:j_id_jsp_112953539_42" style="border : 0; width: 40%"><a id="form:itens:2:verMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:2:verMsg':'form:itens:2:verMsg','idMensagem':'5575092'},'');}return false"><img id="form:itens:2:envelopeFechado" src="/cxpostal/img/email2.png" alt="N&atilde;o Lida" title="Mensagem n&atilde;o lida" />
+									
+									
+								&nbsp;	
+								</a><a id="form:itens:2:msgResumido" href="#" style="font-weight: bold; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:2:msgResumido':'form:itens:2:msgResumido','idMensagem':'5575092'},'');}return false">PUBLICA&Ccedil;&Atilde;O DOS EDITAIS DOS PROCESSOS SELETIVOS PSR...</a></td><td class="rich-table-cell " id="form:itens:2:colunaRemetente" style="border : 0; width: 25%; text-align: left;"><a id="form:itens:2:verMsgRemetente" href="#" style="font-weight: bold; color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:2:verMsgRemetente':'form:itens:2:verMsgRemetente','idMensagem':'5575092'},'');}return false"><span id="form:itens:2:panelRemetente"><span style="font-weight: bold">amascarenhas</span> / <span style="font-weight: bold">CCJ-DDP (11.01.46.11)</span></span></a></td><td class="rich-table-cell " id="form:itens:2:j_id_jsp_112953539_70" style="border : 0; width: 3%">
+							    
+                                    
+                                
+								<center><a id="form:itens:2:msgLerMsg" href="#" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:2:msgLerMsg':'form:itens:2:msgLerMsg','idMensagem':'5575092'},'');}return false">
+										<img title="Mensagem com arquivo anexado"
+											src="/shared/img/anexo.png" />
+									</a></center>
+							</td><td class="rich-table-cell " id="form:itens:2:j_id_jsp_112953539_75" style="border : 0; width: 12%;padding:0;margin:0;text-align:center;">
+								
+									
+								
+								<center><a id="form:itens:2:datacadastrostrMsg" href="#" style="font-weight: bold;color: black;" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:itens:2:datacadastrostrMsg':'form:itens:2:datacadastrostrMsg','idMensagem':'5575092'},'');}return false">07/08/2024 13:50</a> </center>
+							</td></tr></tbody></table></span></td>
+			</tr>
+
+		</table>
+		</div>
+		<div>
+		<center><br />
+
+		<span id="form:panelPaginacao">
+		&nbsp; <select id="form:SelectOneMenuPaginacao" name="form:SelectOneMenuPaginacao" size="1" onchange="submit()">	<option value="0" selected="selected">Pag. 1</option>
+</select> &nbsp;
+
+		<br />
+		<br />
+		<em><span id="form:contador">3</span>
+		Registro(s) Encontrado(s)</em>
+		</span>
+		</center>
+		</div>
+		</div>
+		<!-- Fechamento da DIV de mailbox -->
+		
+		
+		
+	<input type="hidden" name="javax.faces.ViewState" id="javax.faces.ViewState" value="j_id1" />
+</form>
+
+
+<body>
+<html>
+
+	
+		
+
+			
+
+				
+				
+					<div style="width: 80%; text-align: center; margin: 0 auto;">
+					<a href="/cxpostal/entrarSistema.jsf">Voltar ao Sistema</a></div>
+				
+				
+				
+				
+				
+
+			
+
+		
+	
+	
+
+
+
+<!-- MYFACES JAVASCRIPT -->
+
+</body>
+</html>
+

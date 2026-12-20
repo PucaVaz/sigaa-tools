@@ -63,7 +63,7 @@ function loginCommand(side: Side, python: string, mock: MockUfpb, home: string, 
   };
   const [command, prefix] = side === "python"
     ? [python, ["-m", "sigaa.cli"]]
-    : [process.execPath, ["--import", resolve("dist/tests/support/mock-origin.js"), "--import", resolve("dist/tests/support/file-keyring.js"), resolve("dist/apps/cli/src/main.js")]];
+    : [process.execPath, ["--import", resolve("dist/tests/support/mock-origin.js"), "--import", resolve("dist/tests/support/file-keyring.js"), "--import", resolve("dist/tests/support/reference-surface.js"), resolve("dist/apps/cli/src/main.js")]];
   if (side === "python") {
     Object.assign(env, {
       PYTHONPATH: [resolve("tests/support/python-mock-shim"), resolve(".")].join(":"),

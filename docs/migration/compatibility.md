@@ -74,6 +74,9 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | MCP | `sigaa_download_atestado_matricula` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live-verified at UFPB/SIPAC on 2026-12-11 (see live verification below) |
 | MCP | `sigaa_matricula_open_turmas` | Verified against the mock: content, structuredContent, isError, resource links/contents and written files identical to Python; live-verified at UFPB/SIPAC on 2026-12-11 (see live verification below) |
 | MCP | `sigaa_sync` | Verified: response identical to Python on the mock; advertised schema matches Python, including Pydantic titles/defaults, through the shared tool registry |
+| CLI | `messages` | **TS-only** (no Python equivalent; see "TS-only features"): offline tests against the mock UFPB; live-verified at UFPB on 2026-12-19 |
+| MCP | `sigaa_list_messages` | **TS-only**: offline tests against the mock UFPB (local and hosted mode); live-verified at UFPB on 2026-12-20 |
+| MCP | `sigaa_get_message` | **TS-only**: offline tests against the mock UFPB (local and hosted mode); live-verified at UFPB on 2026-12-20 (an already-read message) |
 
 
 | Cross-cutting | Status |
@@ -94,6 +97,21 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | MCP arguments | Reference-compatible coercion for boolean/integer JSON inputs and Pydantic 2.13 validation messages; offline parity covers accepted values, invalid values, nullable arguments, missing required fields, multiple errors and enum errors (`tests/compatibility/mcp-arguments.test.ts`, `tests/integration/mcp-validation.test.ts`). Schemas are advertised separately from validation. |
 | Hosted mode | Verified: `tools/list` (names, order, pydantic-identical schemas) equals Python's in local and hosted mode; hosted withholds exactly the five disk-writing tools; unknown modes refuse startup. Settings/institution re-resolved per tool call like Python |
 | Local package | `npm run smoke:pack`: `npm pack` + offline install into a disposable prefix; installed `sigaa` (help, store command, credential error) and `sigaa-mcp` (29 tools local, 24 hosted, store tool call) pass. Bins carry the Python program names (local cutover, `migration/13-finish`); nothing installed globally, not published |
+
+## TS-only features
+
+Features the Python reference does not have. They cannot be compared with it, so their evidence is offline tests against the mock UFPB plus a live check. They are kept apart from the reference surface: `TS_ONLY_COMMANDS` (`apps/cli/src/ts-only-commands.ts`) and `TS_ONLY_TOOL_ORDER` (`packages/mcp/src/ts-only-tools.ts`) list them after the reference's commands and tools, and every Python parity run loads `tests/support/reference-surface.ts`, which empties both lists, so help text, usage errors and `tools/list` are still compared byte for byte. Their configuration stays outside `InstitutionProfile` and the capability table, which are compared with Python field by field.
+
+### Caixa Postal (messages)
+
+- Surfaces: `sigaa messages [--unread] [--json]`, `sigaa messages show <id> [--json]`; MCP `sigaa_list_messages(unread_only=false)` and `sigaa_get_message(message_id)`, also in hosted mode (they write no files). Nothing sends, replies, forwards or removes a message, and no tool for that exists. Listing marks nothing; opening an unread message (`messages show`, `sigaa_get_message`) marks it read in SIGAA, as the portal does (see below), and both say so in their help and tool description.
+- Navigation (`packages/sigaa-client/src/institutions/mailbox.ts`, `SigaaClient.listMessages`/`getMessage`): `GET /sigaa/abrirCaixaPostal.jsf?sistema=2` redirects with a one-time key to `https://sigadmin.ufpb.br/cxpostal/verCaixadeEntrada.jsf`, the inbox. A UFPB session therefore allows `sigadmin.ufpb.br` as one more host (same HTTPS, port and credential checks); the UFPB profile itself is unchanged. A message opens with the inbox form's postback to `/cxpostal/caixa_postal.jsf`, replaying only that row's view link with the form's selects at their rendered values; the mark-message menu must default to its no-op choice or the postback is refused.
+- Side effect, observed live: opening an unread message marks it read in SIGAA, as it does in a browser.
+- Parsing (`packages/sigaa-client/src/parsers/messages.ts`): a list is returned only when its rows match SIGAA's "N Registro(s) Encontrado(s)" count; a missing count, a mismatch (including a second page, which is not supported), a row that is neither read nor unread, or a page without the inbox table raises a parse error. Read and unread rows use different element ids; both variants were captured live. Bodies stored through JavaScript `escape()` are decoded. The recipient (the student) is never returned.
+- Not supported: UFG and UFCG (`<key>: unsupported feature messages`), the Caixa de Saída and Lixeira, attachments, inbox pagination, and the class forum ("Fórum de cursos" on the portal), which is a separate feature. Class announcements remain `news`.
+- Evidence gaps: no live empty inbox was captured, so `caixa_postal_inbox_empty.html` (zero rows, count 0) is synthetic, as is `caixa_postal_inbox_changed_markup.html`.
+- Live check 2026-12-19 against UFPB with the keyring account (store not opened): `sigaa messages` listed the same three messages, ids, dates, senders and read flags as the portal's inbox; `--unread` returned the two unread ones; `messages show` returned the full subject, sender name and unit, date and body, and the body equalled the text of the e-mail notice SIGAA sent for the same message. The first live run failed closed with a parse error (the read-row variant, see the ledger) instead of returning a list.
+- Live check 2026-12-20, MCP tools against UFPB with the keyring account (throwaway store): `sigaa_list_messages` returned the same ids, read flags and JSON as `sigaa messages --json`; `unread_only=true` returned exactly the unread ones; `sigaa_get_message` on an already-read message equalled `sigaa messages show --json`, and no read flag changed. Only ids, flags and hashes were compared; no message text was recorded.
 
 ## Live verification (2026-12-11)
 

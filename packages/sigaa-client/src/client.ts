@@ -19,6 +19,8 @@ import type {
   ExtensionSelectionForm,
   Grade,
   Material,
+  Message,
+  MessageSummary,
   NewsItem,
   OpenTurma,
   Professor,
@@ -37,8 +39,9 @@ import {
 } from "./documents.js";
 import { pyStrip } from "./html/soup.js";
 import type { HttpTimeout } from "./http/client.js";
-import { AuthError, extractViewstate, Session } from "./http/session.js";
+import { AuthError, extractViewstate, type Page, Session } from "./http/session.js";
 import { type InstitutionProfile, MenuLabel, type Navigator } from "./institutions/base.js";
+import { requireMailbox, withMailboxHost } from "./institutions/mailbox.js";
 import { getInstitution } from "./institutions/registry.js";
 import { parseAttendance } from "./parsers/attendance.js";
 import { urljoin } from "./parsers/authentication.js";
@@ -47,6 +50,7 @@ import { parseExtensionParticipations } from "./parsers/extensao.js";
 import { parseGrades, parseTurmaGrades } from "./parsers/grades.js";
 import { buildDownloadPostback, filenameFor, parseMaterials } from "./parsers/materials.js";
 import { parseOpenTurmas } from "./parsers/matricula.js";
+import { buildOpenMessagePostback, parseMessage, parseMessageList } from "./parsers/messages.js";
 import { buildBodyPostback, parseNewsBody, parseNewsList } from "./parsers/news.js";
 import { parseClassmates, parseProfessors } from "./parsers/participantes.js";
 import { parseCoursePlan } from "./parsers/plano.js";
@@ -116,7 +120,7 @@ export class SigaaClient {
     this.navigator = provider.navigator;
     this.session = new Session(username, password, {
       timeout: options.timeout,
-      profile: this.profile,
+      profile: withMailboxHost(this.profile),
       navigator: this.navigator,
     });
   }
@@ -549,6 +553,30 @@ export class SigaaClient {
     const download = await this.session.postDownload(this.profile.avaUrl, fields);
     const filename = filenameFor(material.title, download.contentType, download.contentDisposition);
     return [download.content, filename];
+  }
+
+  /** Caixa Postal inbox (TS-only). */
+  async listMessages(): Promise<MessageSummary[]> {
+    return parseMessageList((await this.openInbox()).text);
+  }
+
+  /** One Caixa Postal message, opened from the inbox (TS-only). */
+  async getMessage(messageId: string): Promise<Message> {
+    const inbox = await this.openInbox();
+    parseMessageList(inbox.text);
+    const postback = buildOpenMessagePostback(inbox.text, messageId);
+    if (postback === null) throw new NavigationError(`message not in the inbox: ${pyRepr(messageId)}`);
+    const [action, fields] = postback;
+    // The form posts to the mailbox host the redirect landed on, not to SIGAA.
+    const html = await this.session.postNavigation(urljoin(inbox.url, action.split(";", 1)[0]), fields);
+    return parseMessage(html, messageId);
+  }
+
+  /** Follow SIGAA's redirect into the mailbox system; the inbox is its landing page. */
+  private async openInbox(): Promise<Page> {
+    const mailbox = requireMailbox(this.profile.key);
+    await this.portal();
+    return this.session.getPage(urljoin(this.profile.host, mailbox.entryPath));
   }
 
   close(): void {

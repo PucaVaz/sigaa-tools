@@ -11,6 +11,7 @@ import type { CommandSpec, OptionSpec, ParsedArgs, ParsedValues, ProgramSpec } f
 import * as store from "./store-commands.js";
 import * as live from "./sync-commands.js";
 import { LIVE_COMMANDS, runLiveCommand, runMaterialsDownload } from "./live-commands.js";
+import { TS_ONLY_COMMANDS } from "./ts-only-commands.js";
 import { ONBOARD_SPEC, runOnboard } from "./onboard-commands.js";
 import type { StoreCommand } from "./store-commands.js";
 
@@ -30,7 +31,7 @@ const GLOBAL_OPTIONS: OptionSpec[] = [value("--user", { help: "override SIGAA us
 const COMMAND_ORDER = [
   "login", "init", "sync", "classes", "grades", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
   "deadlines", "ics", "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "news", "materials",
-  "attendance", "plan", "classmates", "whatsnew", "watch", "onboard",
+  "attendance", "plan", "classmates", "messages", "whatsnew", "watch", "onboard",
 ];
 
 interface PortedCommand {
@@ -106,6 +107,7 @@ function program(): ProgramSpec {
     ...PORTED.map(command => command.spec),
     ...LIVE.map(command => command.spec),
     ...LIVE_COMMANDS.map(command => command.spec),
+    ...TS_ONLY_COMMANDS.map(command => command.spec),
     ONBOARD_SPEC,
   ].sort((left, right) => COMMAND_ORDER.indexOf(left.name) - COMMAND_ORDER.indexOf(right.name));
   return { prog: PROGRAM, description: DESCRIPTION, options: GLOBAL_OPTIONS, commands };
@@ -166,7 +168,7 @@ function main(argv: string[]): number | Promise<number> {
     printHelp();
     return EXIT_FAILURE;
   }
-  const networked = LIVE_COMMANDS.find(candidate => candidate.spec.name === parsed.command);
+  const networked = [...LIVE_COMMANDS, ...TS_ONLY_COMMANDS].find(candidate => candidate.spec.name === parsed.command);
   if (networked) {
     return runLiveCommand(networked, parsed, { out, err }).then(code => {
       if (code !== null) return code;

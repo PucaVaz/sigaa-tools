@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html class="background" xmlns="http://www.w3.org/1999/xhtml">
+<head></head>
+<body>
+
+<div id="container">
+
+<div id="cabecalho">
+<div id="info-sistema">
+
+	
+
+	
+		<title>SIGAA - Sistema Integrado de Gest&#227;o de Atividades Acad&#234;micas</title>
+		<h1><span>UFPB - SIGAA </span> -</h1>
+		<h3>Sistema Integrado de Gest&#227;o de Atividades Acad&#234;micas</h3>
+	
+
+	
+
+	
+	
+	
+
+	
+ 
+
+	<div id="tempoSessao"></div>
+	<span class="sair-sistema">
+		
+		
+			<a href="/cxpostal/sairCaixaPostal.jsf"> SAIR </a>
+		
+	</span>
+
+</div>
+ 
+
+<div id="painel-usuario"
+	>
+
+	<div id="menu-usuario">
+	<ul>
+		<li></li><li></li>
+		
+			
+			
+
+				<li class="menus"><a href="/cxpostal/entrarSistema.jsf">Voltar
+				ao SIGAA</a></li>
+
+			
+			
+			
+			
+		
+	</ul>
+
+	</div>
+	<div id="info-usuario">
+	<p class="usuario">
+		<span title="ALUNO EXEMPLO">ALUNO E. EXEMPLO</span>
+	</p>
+	</div>
+</div>
+
+</div>
+
+
+<div id="conteudo">
+
+</div>
+
+  
+
+<link rel="stylesheet" type="text/css"
+	href="/shared/css/mailbox_novo.css" />
+
+
+<form id="form" name="form" method="post" action="/cxpostal/ver_mensagem.jsf" enctype="application/x-www-form-urlencoded">
+<input type="hidden" name="form" value="form" />
+
+		<h2 class="title">Caixa Postal</h2>
+		<div id="pastas" class="pastas">
+		<ul>
+			<li class="inbox">
+				
+
+<a id="form:entrada" href="#" title="Caixa de Entrada" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:entrada':'form:entrada'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_inbox.png" />
+				</a>
+			</li>
+			<li class="sent">
+				<a id="form:saida" href="#" title="Caixa de Sa&iacute;da" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:saida':'form:saida'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_sent.png" />
+				</a>
+			</li>
+			<li class="trash">
+				<a id="form:lixeira" href="#" title="Lixeira" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:lixeira':'form:lixeira'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_trash.png" />
+				</a>
+			</li>
+			<li class="anterior">
+				<a id="form:anterior" href="#" title="Anterior" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:anterior':'form:anterior'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_anterior.png" />
+				</a>
+			</li>
+			<li class="proxima"><a id="form:proxima" href="#" title="Pr&oacute;xima" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:proxima':'form:proxima'},'');}return false">
+					<img src="/shared/img/caixa_postal/bt_proxima.png" />
+				</a>
+			</li>
+		</ul>
+		</div>
+
+		<div class="corpo">
+
+		<table class="lerMsg" border="0">
+
+			<caption>Mensagem</caption>
+
+
+			<thead>
+				<tr>
+					<td width="12%" align="right"><strong>Assunto:</strong></td>
+					<td align="left">&nbsp;[TESTE 2026.2] - Mensagem de exemplo sobre a atividade da unidade 1</td>
+				</tr>
+				<tr valign="top">
+					<td width="12%" align="right"><strong>Remetente:</strong></td>
+					<td align="left">&nbsp;28006 - YUSKA PAOLA COSTA AGUIAR</td>
+				</tr>
+				<tr>
+					<td width="12%" align="right"><strong>Unidade:</strong></td>
+					<td align="left">&nbsp;CI - DEPARTAMENTO DE INFORM&Aacute;TICA (11.01.34.01.01)</td>
+				</tr>
+				<tr valign="top">
+					<td width="12%" align="right"><strong>Destinat&#225;rio:</strong></td>
+					<td align="left">&nbsp;000000 - ALUNO EXEMPLO</td>
+				</tr>
+				<tr>
+					<td width="12%" align="right"><strong>Data/Hora:</strong></td>
+					<td align="left">&nbsp;18/12/2026 18:31</td>
+				</tr>
+				<tr>
+					<td colspan="2">
+					<table class="opcoesMensagem">
+						<tbody>
+							<tr>
+								<td>
+								<ul>
+									<li class="responder">
+										<a id="form:resp" href="#" title="Responder" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:resp':'form:resp'},'');}return false">
+											<img src="/shared/img/caixa_postal/email_edit.gif"
+												align="absbottom" />
+										Responder</a>
+									</li>
+									<li class="encaminhar">
+										<a id="form:encaminhar" href="#" title="Responder" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:encaminhar':'form:encaminhar'},'');}return false">
+											<img src="/shared/img/caixa_postal/email_go.png"
+												align="absbottom" />
+										Encaminhar</a>
+									</li>
+									<li class="imprimir">
+										<a id="form:imprmir" href="#" title="Imprimir" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:imprmir':'form:imprmir'},'_new');}return false">
+											<img
+												src="/shared/javascript/ext-1.1/docs/resources/print.gif"
+												align="absbottom" />
+										Imprimir</a>
+									</li>
+									
+										<!-- Se a a&#231;&#227;o n&#227;o corresponde &#224; lixeira -->
+										<li class="remover">
+											<a id="form:remover" href="#" title="Remover" onclick="var a=function(){return confirm('Deseja realmente excluir essa mensagem?');};var b=function(){if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:remover':'form:remover'},'');}return false};return (a()==false) ? false : b();">
+												<img src="/shared/img/caixa_postal/cross.gif"
+													align="absbottom" />
+											Remover</a>
+										</li>
+									
+								</ul>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+					</td>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					
+				</tr>
+
+				<tr>
+					<td valign="top" colspan="2"><br />
+					<div id="mensagem" style="width: 100%">
+						<span style="white-space: pre-wrap;">oi%20Aluno%2C%0A%0AMensagem%20de%20exemplo%20para%20o%20fixture%3A%20atividade%20individual%20at%E9%20segunda%2C%2021/12%20%E0s%2017h%20%u2013%20ver%20instru%E7%F5es%3A%20https%3A//example.org/instrucoes%3Fusp%3Dsharing%0A%0A%5B%5Ds%0AYuska%0A</span>
+					</div>
+					</td>
+				</tr>
+
+
+				
+				
+			</tbody>
+		</table>
+
+		</div>
+
+		<center>
+			<a href="#" title="Voltar" onclick="if(typeof jsfcljs == 'function'){jsfcljs(document.getElementById('form'),{'form:j_id_jsp_1923300172_39':'form:j_id_jsp_1923300172_39'},'');}return false">&lt;&lt; Voltar</a>
+		</center>
+		<br />
+		<br />
+	<input type="hidden" name="javax.faces.ViewState" id="javax.faces.ViewState" value="j_id1" />
+</form>
+
+
+
+<body>
+<html>
+
+	
+		
+
+			
+
+				
+				
+					<div style="width: 80%; text-align: center; margin: 0 auto;">
+					<a href="/cxpostal/entrarSistema.jsf">Voltar ao Sistema</a></div>
+				
+				
+				
+				
+				
+
+			
+
+		
+	
+	
+
+
+
+<!-- MYFACES JAVASCRIPT -->
+
+</body>
+</html>
+

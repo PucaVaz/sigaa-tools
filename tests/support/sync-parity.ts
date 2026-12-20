@@ -111,7 +111,11 @@ function environment(side: Side, home: string, store: string, origin: string, pa
 function command(side: Side, python: string, entry: "cli" | "mcp"): [string, string[]] {
   if (side === "python") return [python, ["-m", entry === "cli" ? "sigaa.cli" : "sigaa.mcp_server"]];
   const main = entry === "cli" ? "dist/apps/cli/src/main.js" : "dist/apps/mcp-local/src/main.js";
-  return [process.execPath, ["--import", resolve("dist/tests/support/mock-origin.js"), resolve(main)]];
+  return [process.execPath, [
+    "--import", resolve("dist/tests/support/mock-origin.js"),
+    "--import", resolve("dist/tests/support/reference-surface.js"),
+    resolve(main),
+  ]];
 }
 
 /** Asynchronous: the mock answers from this same process. */

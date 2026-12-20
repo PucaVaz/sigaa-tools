@@ -37,7 +37,9 @@ import { CraUnavailableError } from "../../sigaa-client/src/parsers/transcript.j
 import { findClassmates, searchToDict } from "../../sigaa-client/src/services/classmates.js";
 import { publicProcessSearchToDict, publicProcessToDict, SipacProcessNotFound } from "../../sigaa-client/src/sipac.js";
 import type { ClosableRepository, McpContext } from "./context.js";
+import { messageToolSpecs } from "./messages-tools.js";
 import { storeToolSpecs } from "./store-tools.js";
+import { TS_ONLY_TOOL_ORDER } from "./ts-only-tools.js";
 import {
   advertisePythonSchemas,
   dictResult,
@@ -94,7 +96,7 @@ const OCTET_STREAM = "application/octet-stream";
 // FastMCP answers a failed resource read with JSON-RPC error code 0.
 const RESOURCE_ERROR_CODE = 0;
 
-const text = (name: string): ToolParam => ({ name, type: "string" });
+export const text = (name: string): ToolParam => ({ name, type: "string" });
 const optionalText = (name: string): ToolParam => ({ name, type: "string", nullable: true, default: null });
 const optionalInteger = (name: string): ToolParam => ({ name, type: "integer", nullable: true, default: null });
 const flag = (name: string, value = false): ToolParam => ({ name, type: "boolean", default: value });
@@ -153,13 +155,13 @@ function credentials(context: McpContext): Credentials | null {
   return { settings, username: settings.username, password };
 }
 
-function requireCredentials(context: McpContext): Credentials {
+export function requireCredentials(context: McpContext): Credentials {
   const found = credentials(context);
   if (found === null) throw new ToolError("no credentials available");
   return found;
 }
 
-async function withClient<T>(
+export async function withClient<T>(
   context: McpContext,
   found: Credentials,
   use: (client: SigaaClient) => Promise<T>,
@@ -174,7 +176,7 @@ async function withClient<T>(
 }
 
 /** Run a live read; a failure the reference catches becomes ToolError(`<prefix>: <message>`). */
-async function guarded<T>(prefix: string, run: () => Promise<T>, catches: (error: unknown) => boolean = isLiveError): Promise<T> {
+export async function guarded<T>(prefix: string, run: () => Promise<T>, catches: (error: unknown) => boolean = isLiveError): Promise<T> {
   try {
     return await run();
   } catch (error) {
@@ -704,9 +706,10 @@ export function registerSigaaTools(server: McpServer, context: McpContext, mode:
   const documents = new DocumentResources();
   const specs = new Map([...storeToolSpecs(context), ...liveToolSpecs(context, documents)]);
   specs.set(SYNC_TOOL_NAME, syncToolSpec(context));
+  for (const [name, spec] of messageToolSpecs(context)) specs.set(name, spec);
   const hidden = hiddenToolsForMode(mode);
   const registered: ToolSpec[] = [];
-  for (const name of TOOL_ORDER) {
+  for (const name of [...TOOL_ORDER, ...TS_ONLY_TOOL_ORDER]) {
     const spec = specs.get(name);
     if (spec === undefined || hidden.has(name)) continue;
     registerToolSpec(server, spec);
