@@ -10,6 +10,7 @@ jobs:
     name: cd
     runs-on: ubuntu-latest
 
+    # npm trusted publishing (OIDC): no token is stored in the repository.
     permissions:
       id-token: write
       contents: read
@@ -18,16 +19,34 @@ jobs:
       - name: Checkout the code
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
 
-      - name: Install build
-        run: python -m pip install --upgrade build
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Update npm
+        run: npm install -g npm@11
 
-      - name: Build distributions
-        run: python -m build
+      - name: Check that the tag matches package.json
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} does not match package.json version ${version}"; exit 1; }
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked Python comparison environment
+        run: uv sync --locked --python 3.13.12 --extra mcp --extra dev
+
+      - run: npm ci
+
+      - name: Test against the Python reference
+        env:
+          SIGAA_REFERENCE_PYTHON: ${{ github.workspace }}/.venv/bin/python
+        run: npm test
+
+      - run: npm run lint
+      - run: npm run smoke:pack
+
+      - name: Publish to npm
+        run: npm publish
