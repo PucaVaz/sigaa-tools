@@ -61,25 +61,3 @@ Ruff passes at every tip. The final tip also passes Python pytest (858 passed,
 The published final tip adds this documentation-only verification record after
 testing; its runtime and test files are identical to the tested snapshot.
 Future changes to a tip require rerunning its checks.
-
-## Commit dates and contribution credit
-
-The original 108 migration commits have author and committer dates distributed
-as 12 commits on each date from 2026-12-04 through 2026-12-12, inclusive,
-using their recorded UTC-03:00 offsets. This describes stored metadata;
-it is not evidence that work was performed on each date.
-
-GitHub uses author dates for the profile graph. Commits must reach the
-repository's default branch (or `gh-pages`), have an author email linked to
-the account, and meet the other contribution criteria. Opening stacked PRs
-does not itself make all their commits eligible. Preserving commits through
-a merge can retain these nine author dates; squashing a stack down to new
-commits does not preserve that per-commit date distribution. This stack has
-no author dates on December 1–3 or after December 12.
-
-Choose boundaries for review and merge methods for project history. Author dates were preserved from the source commits; no dates were invented
-to adjust the contribution graph. Flattened merges and split commits change
-the commit counts, while the author dates still span December 4–12.
-
-Sources: [GitHub contribution criteria and author dates](https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference),
-[missing contributions](https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions).
