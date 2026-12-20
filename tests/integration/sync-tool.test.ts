@@ -9,7 +9,9 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { LoginRejectedError } from "../../packages/core/src/domain/errors.js";
-import { registerSyncTool } from "../../packages/mcp/src/sync-tool.js";
+import type { McpContext } from "../../packages/mcp/src/context.js";
+import { syncToolSpec } from "../../packages/mcp/src/sync-tool.js";
+import { registerToolSpec } from "../../packages/mcp/src/tool-registry.js";
 import { sync, type ClientFactory, type SyncSettings } from "../../packages/sigaa-client/src/services/sync.js";
 import { FakeSigaa, fakeSettings, installPartialInstitution, partialClient, TempStore } from "../support/fake-sigaa.js";
 import { readFixture } from "../support/parser-parity.js";
@@ -24,12 +26,13 @@ async function callSync(
 ) {
   const server = new McpServer({ name: "test", version: "0" });
   const dbPath = () => settings().dbPath;
-  registerSyncTool(server, {
-    institution,
+  // sigaa_sync reads only these members of the per-call context.
+  const context = {
+    institution: () => institution,
     settings,
     openRepository: () => new SqliteRepository(openStore(dbPath())),
-    runSync: (given, fetchBodies) => sync(given, fetchBodies, { clientFactory }),
-  });
+  } as unknown as McpContext;
+  registerToolSpec(server, syncToolSpec(context, (given, fetchBodies) => sync(given, fetchBodies, { clientFactory })));
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

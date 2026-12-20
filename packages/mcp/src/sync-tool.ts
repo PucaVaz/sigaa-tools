@@ -1,42 +1,34 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { Capability, requireCapability } from "../../core/src/domain/capabilities.js";
 import { sync, type SyncResult, type SyncSettings } from "../../sigaa-client/src/services/sync.js";
-import { attendanceUpdate, gradeUpdate, type ClosableRepository } from "./store-tools.js";
+import type { McpContext } from "./context.js";
+import { attendanceUpdate, gradeUpdate } from "./store-tools.js";
+import { dictResult, type ToolSpec } from "./tool-registry.js";
 
-// `sigaa_sync` of sigaa/mcp_server.py, registered last like the reference. A
-// failed sync is reported inside the returned dict (ok/error); only a refused
-// capability or unusable settings come back as a tool error.
+// `sigaa_sync` of sigaa/mcp_server.py. A failed sync is reported inside the
+// returned dict (ok/error); only a refused capability or unusable settings
+// come back as a tool error.
 
-export interface SyncToolDependencies {
-  institution: string;
-  /** A fresh Settings per call, as the reference builds `Settings()` each time. */
-  settings: () => SyncSettings;
-  openRepository: () => ClosableRepository;
-  runSync?: (settings: SyncSettings, fetchBodies: boolean) => Promise<SyncResult>;
-}
+export type SyncRunner = (settings: SyncSettings, fetchBodies: boolean) => Promise<SyncResult>;
 
-const TOOL_NAME = "sigaa_sync";
-const DESCRIPTION = "Refresh the local store from SIGAA.";
+export const SYNC_TOOL_NAME = "sigaa_sync";
 
-type TextBlock = { type: "text"; text: string };
-type ToolResult = { content: TextBlock[]; isError: boolean };
-
-export function registerSyncTool(server: McpServer, deps: SyncToolDependencies): void {
-  const callback = async ({ fetch_bodies }: { fetch_bodies?: boolean }): Promise<ToolResult> => {
-    try {
-      requireCapability(deps.institution, Capability.PORTAL);
-      const result = await (deps.runSync ?? sync)(deps.settings(), Boolean(fetch_bodies));
-      return { content: [{ type: "text", text: JSON.stringify(syncPayload(deps, result), null, 2) }], isError: false };
-    } catch (error) {
-      return { content: [{ type: "text", text: `Error executing tool ${TOOL_NAME}: ${(error as Error).message}` }], isError: true };
-    }
+export function syncToolSpec(context: McpContext, runSync: SyncRunner = sync): ToolSpec {
+  return {
+    name: SYNC_TOOL_NAME,
+    description: "Refresh the local store from SIGAA.",
+    params: [{ name: "fetch_bodies", type: "boolean", default: false }],
+    output: "none",
+    run: async args => {
+      requireCapability(context.institution(), Capability.PORTAL);
+      // A fresh Settings per call, as the reference builds `Settings()` each time.
+      const result = await runSync(context.settings(), Boolean(args.fetch_bodies));
+      return dictResult(syncPayload(context, result));
+    },
   };
-  server.registerTool(TOOL_NAME, { description: DESCRIPTION, inputSchema: { fetch_bodies: z.boolean().optional() } as never }, callback as never);
 }
 
-function syncPayload(deps: SyncToolDependencies, result: SyncResult): Record<string, unknown> {
-  const repo = deps.openRepository();
+function syncPayload(context: McpContext, result: SyncResult): Record<string, unknown> {
+  const repo = context.openRepository();
   try {
     return {
       ok: result.ok,

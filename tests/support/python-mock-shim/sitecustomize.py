@@ -42,3 +42,50 @@ def _install(origin):
 
 if os.environ.get(ORIGIN_ENV):
     _install(os.environ[ORIGIN_ENV])
+
+
+SIPAC_ORIGIN_ENV = "SIGAA_TEST_SIPAC_ORIGIN"
+
+
+def _install_sipac(origin):
+    """Send the reference SipacClient's requests to a loopback SIPAC.
+
+    Only the transport moves: every URL the client builds, validates and
+    reports stays on https://sipac.ufpb.br, since httpx binds each response to
+    the original request.
+    """
+    from urllib.parse import urlsplit
+
+    import httpx
+
+    from sigaa import sipac
+
+    mock = urlsplit(origin)
+
+    class LoopbackTransport(httpx.HTTPTransport):
+        def handle_request(self, request):
+            moved = httpx.Request(
+                request.method,
+                request.url.copy_with(scheme=mock.scheme, host=mock.hostname, port=mock.port),
+                headers=request.headers,
+                content=request.read(),
+            )
+            return super().handle_request(moved)
+
+    original_init = sipac.SipacClient.__init__
+
+    def init(self, client=None, **kwargs):
+        if client is None:
+            client = httpx.Client(
+                headers={"User-Agent": sipac.USER_AGENT},
+                follow_redirects=False,
+                timeout=30.0,
+                transport=LoopbackTransport(),
+            )
+        original_init(self, client, **kwargs)
+
+    sipac.SipacClient.__init__ = init
+
+
+if os.environ.get(SIPAC_ORIGIN_ENV):
+    _install_sipac(os.environ[SIPAC_ORIGIN_ENV])
