@@ -69,7 +69,7 @@ export interface LiveCommand {
   run: LiveHandler;
 }
 
-const flag = (name: string, dest?: string): OptionSpec => ({ name, dest, takesValue: false });
+const flag = (name: string, help?: string): OptionSpec => ({ name, takesValue: false, help });
 const value = (name: string, extra: Partial<OptionSpec> = {}): OptionSpec => ({ name, takesValue: true, ...extra });
 const JSON_FLAG = flag("--json");
 
@@ -751,14 +751,25 @@ const classmates: LiveHandler = async context => {
 // ------------------------------------------------------------ registration
 
 const COMPONENT_VIEW_CHOICES = ["current", "enrolled", "pending", "completed", "all"];
+const REQUIRED_CLASS = value("--class", { dest: "klass", required: true, help: "class code" });
+
+function documentOptions(defaultOut: string): OptionSpec[] {
+  return [
+    value("--out", { default: defaultOut, help: `output file (default: ${defaultOut})` }),
+    flag("--force", "overwrite an existing output file"),
+  ];
+}
 
 export const LIVE_COMMANDS: LiveCommand[] = [
   {
     spec: {
       name: "curriculum", help: "live CRA, curriculum progress, enrolled and pending components",
       options: [
-        value("--status", { choices: COMPONENT_VIEW_CHOICES, default: "current" }), flag("--required-only"),
-        value("--period", { type: "int" }), flag("--requirements"), flag("--no-cra"), JSON_FLAG,
+        value("--status", { choices: COMPONENT_VIEW_CHOICES, default: "current", help: "components to return (default: enrolled + required pending)" }),
+        flag("--required-only", "hide optional components"),
+        value("--period", { type: "int", help: "filter by curriculum period" }),
+        flag("--requirements", "include prerequisite and corequisite expressions"),
+        flag("--no-cra", "skip the academic-transcript request"), JSON_FLAG,
       ],
     },
     capability: Capability.CURRICULUM_JSON, run: curriculum,
@@ -772,8 +783,12 @@ export const LIVE_COMMANDS: LiveCommand[] = [
     spec: {
       name: "selecao-extensao", help: "extension opportunities: search, and register interest in a selection (networked)",
       options: [
-        value("--search"), value("--year", { type: "int" }), value("--apply"), value("--qualifications"),
-        value("--lattes"), flag("--confirm"), JSON_FLAG,
+        value("--search", { metavar: "TEXT", help: "keep titles containing every word" }),
+        value("--year", { type: "int", help: "action year (default: the current year)" }),
+        value("--apply", { metavar: "OPPORTUNITY_ID", help: "open this opportunity's selection form" }),
+        value("--qualifications", { metavar: "TEXT", help: "Qualificações text sent to the coordinator" }),
+        value("--lattes", { metavar: "URL", help: "Currículo Lattes link (optional)" }),
+        flag("--confirm", "press 'Registrar-se como Interessado' (submits the registration)"), JSON_FLAG,
       ],
     },
     capability: Capability.EXTENSION_SELECTION, run: selecaoExtensao,
@@ -782,10 +797,14 @@ export const LIVE_COMMANDS: LiveCommand[] = [
     spec: {
       name: "sipac", help: "query SIPAC's public administrative-process portal", options: [],
       subcommands: [
-        { name: "process", help: "look up one public process by its full number", options: [JSON_FLAG], positionals: [{ name: "number" }] },
+        { name: "process", help: "look up one public process by its full number", options: [JSON_FLAG], positionals: [{ name: "number", help: "e.g. 23074.056437/2026-26" }] },
         {
           name: "search", help: "search public processes by interested-party name or identifier",
-          options: [value("--name"), value("--identifier"), value("--page", { type: "int", default: 1 }), JSON_FLAG],
+          options: [
+            value("--name", { help: "interested-party name" }),
+            value("--identifier", { help: "interested-party registration, CPF, or CNPJ (digits only)" }),
+            value("--page", { type: "int", default: 1 }), JSON_FLAG,
+          ],
           exclusive: [{ options: ["--name", "--identifier"], required: true }],
         },
       ],
@@ -795,32 +814,35 @@ export const LIVE_COMMANDS: LiveCommand[] = [
   {
     spec: {
       name: "matricula", help: "matrícula on-line: list open sections, select, confirm (networked)",
-      options: [value("--select", { nargs: "+" }), flag("--confirm"), JSON_FLAG],
+      options: [
+        value("--select", { nargs: "+", metavar: "TURMA_ID", help: "add these sections to the enrollment request" }),
+        flag("--confirm", "press CONFIRMAR MATRÍCULAS after selecting (submits the request)"), JSON_FLAG,
+      ],
     },
     capability: Capability.MATRICULA, run: matricula,
   },
   {
-    spec: { name: "historico", help: "download the academic transcript PDF (networked)", options: [value("--out", { default: "historico.pdf" }), flag("--force")] },
+    spec: { name: "historico", help: "download the academic transcript PDF (networked)", options: documentOptions("historico.pdf") },
     capability: Capability.DOCUMENTS, run: academicDocument(HISTORICO),
   },
   {
-    spec: { name: "declaracao-vinculo", help: "download the enrollment declaration PDF (networked)", options: [value("--out", { default: "declaracao-vinculo.pdf" }), flag("--force")] },
+    spec: { name: "declaracao-vinculo", help: "download the enrollment declaration PDF (networked)", options: documentOptions("declaracao-vinculo.pdf") },
     capability: Capability.DOCUMENTS, run: academicDocument(DECLARACAO_VINCULO),
   },
   {
-    spec: { name: "atestado-matricula", help: "download the printable enrollment certificate HTML (networked)", options: [value("--out", { default: "atestado-matricula.html" }), flag("--force")] },
+    spec: { name: "atestado-matricula", help: "download the printable enrollment certificate HTML (networked)", options: documentOptions("atestado-matricula.html") },
     capability: Capability.DOCUMENTS, run: academicDocument(ATESTADO_MATRICULA),
   },
   {
-    spec: { name: "attendance", help: "per-date attendance map for a class (networked)", options: [value("--class", { dest: "klass", required: true }), JSON_FLAG] },
+    spec: { name: "attendance", help: "per-date attendance map for a class (networked)", options: [REQUIRED_CLASS, JSON_FLAG] },
     capability: Capability.ATTENDANCE, run: attendance,
   },
   {
-    spec: { name: "plan", help: "Plano de Curso: cronograma + evaluation dates (networked)", options: [value("--class", { dest: "klass", required: true }), JSON_FLAG] },
+    spec: { name: "plan", help: "Plano de Curso: cronograma + evaluation dates (networked)", options: [REQUIRED_CLASS, JSON_FLAG] },
     capability: Capability.PLAN, run: plan,
   },
   {
-    spec: { name: "classmates", help: "which of your classes a classmate takes, by name (networked)", options: [JSON_FLAG], positionals: [{ name: "name" }] },
+    spec: { name: "classmates", help: "which of your classes a classmate takes, by name (networked)", options: [JSON_FLAG], positionals: [{ name: "name", help: "the classmate's name or the start of its words; case and accents are ignored" }] },
     capability: Capability.CLASSMATES, run: classmates,
   },
 ];

@@ -212,16 +212,7 @@ const SCENARIOS: CheckedScenario[] = [
   },
 ];
 
-// argparse and the TypeScript parser word usage errors differently; only the
-// exit status of those is compared.
-const USAGE_ERROR_SCENARIO = "usage errors";
-
 function compare(name: string, reference: SideOutcome, candidate: SideOutcome, scenario: SyncScenario): void {
-  if (scenario.name === USAGE_ERROR_SCENARIO) {
-    const statuses = (outcome: SideOutcome) => outcome.outputs.map(output => (output as { status: number }).status);
-    assert.deepEqual(statuses(candidate), statuses(reference), `${name}: exit statuses`);
-    return;
-  }
   reference.outputs.forEach((output, index) => {
     assert.deepEqual(candidate.outputs[index], output, `${name}: step ${index + 1}`);
   });
