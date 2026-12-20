@@ -17,7 +17,7 @@ import { InstitutionProfile } from "../../packages/sigaa-client/src/institutions
 import { getInstitution, replaceInstitutionForTesting } from "../../packages/sigaa-client/src/institutions/registry.js";
 import { PROFILE as UFPB_PROFILE, NAVIGATOR as UFPB_NAVIGATOR } from "../../packages/sigaa-client/src/institutions/ufpb.js";
 import {
-  MCP_PACKAGE_SPEC,
+  NPM_PACKAGE,
   buildCronLine,
   buildLaunchdPlist,
   buildMcpServer,
@@ -179,19 +179,19 @@ test("other login failures are classified by their message", withTemp(async home
   }
 }));
 
-test("build mcp server prefers uvx when uv is installed", () => {
-  assert.deepEqual(buildMcpServer({}, { which: () => "/opt/bin/uv", executable: "/x/node" }), {
-    command: "uvx", args: ["--from", MCP_PACKAGE_SPEC, "sigaa-mcp"],
+test("build mcp server prefers npx when it is installed", () => {
+  assert.deepEqual(buildMcpServer({}, { which: () => "/opt/bin/npx", executable: "/x/node" }), {
+    command: "npx", args: ["-y", "--package", NPM_PACKAGE, "sigaa-mcp"],
   });
 });
 
-test("build mcp server falls back to console script without uv", () => {
-  assert.deepEqual(buildMcpServer({}, { which: name => (name === "uv" ? null : `/opt/bin/${name}`), executable: "/x/node" }), { command: "/opt/bin/sigaa-mcp" });
+test("build mcp server falls back to the installed script without npx", () => {
+  assert.deepEqual(buildMcpServer({}, { which: name => (name === "npx" ? null : `/opt/bin/${name}`), executable: "/x/node" }), { command: "/opt/bin/sigaa-mcp" });
 });
 
 test("build mcp server sets username only when keyring cannot hold it", () => {
-  assert.deepEqual(buildMcpServer({ username: "alice" }, { which: () => "/opt/bin/uv", executable: "/x/node" }), {
-    command: "uvx", args: ["--from", MCP_PACKAGE_SPEC, "sigaa-mcp"], env: { SIGAA_USER: "alice" },
+  assert.deepEqual(buildMcpServer({ username: "alice" }, { which: () => "/opt/bin/npx", executable: "/x/node" }), {
+    command: "npx", args: ["-y", "--package", NPM_PACKAGE, "sigaa-mcp"], env: { SIGAA_USER: "alice" },
   });
 });
 
@@ -226,7 +226,7 @@ async function runInitWritingMcp(home: string, passwordStored: boolean) {
   const settings = new Settings(context(home), { dbPath: join(home, "sigaa.db"), username: "alice" });
   const wizard = deps(home, io, {
     context: context(home, passwordStored ? new MemoryKeyring() : new FailKeyring()),
-    which: () => "/opt/bin/uv",
+    which: () => "/opt/bin/npx",
   });
   const status = await runInit(wizard, settings, { settingsFor: key => assert.fail(`settings rebuilt for ${key}`) });
   assert.equal(status, 0, io.stderr);
@@ -235,7 +235,8 @@ async function runInitWritingMcp(home: string, passwordStored: boolean) {
 
 test("run init writes mcp config without personal data", withTemp(async home => {
   const { server, io } = await runInitWritingMcp(home, true);
-  assert.deepEqual(server, { command: "uvx", args: ["--from", MCP_PACKAGE_SPEC, "sigaa-mcp"], env: { SIGAA_INSTITUTION: "ufpb" } });
+  assert.deepEqual(server, { command: "npx", args: ["-y", "--package", NPM_PACKAGE, "sigaa-mcp"], env: { SIGAA_INSTITUTION: "ufpb" } });
+  assert.equal(NPM_PACKAGE, "sigaa-tools");
   assert.equal(io.stdout, [
     "sigaa init\n",
     "Institution:\n",
@@ -298,27 +299,28 @@ test("a failed login offers another try and gives up on no", withTemp(async home
   assert.ok(io.stdout.endsWith("Try again? [y/N]: Try again? [y/N]: "));
 }));
 
-test("build launchd plist uses resolved command and username", () => {
-  const plist = buildLaunchdPlist({ sigaaCmd: "/opt/bin/sigaa", username: "alice" });
+test("build launchd plist runs the resolved command with an absolute node, and the username", () => {
+  const plist = buildLaunchdPlist({ nodeCmd: "/opt/node/bin/node", sigaaCmd: "/opt/bin/sigaa", username: "alice" });
   assert.ok(plist.includes("<key>Label</key><string>ai.sigaa.sync</string>"));
-  assert.ok(plist.includes("<string>/opt/bin/sigaa</string>"));
-  assert.ok(plist.includes("<string>sync</string>"));
+  // launchd's PATH has no node, so `#!/usr/bin/env node` would fail: node is named explicitly.
+  assert.ok(plist.includes("  <array>\n    <string>/opt/node/bin/node</string>\n    <string>/opt/bin/sigaa</string>\n    <string>sync</string>\n  </array>\n"));
   assert.ok(plist.includes("<dict><key>SIGAA_USER</key><string>alice</string></dict>"));
   assert.ok(plist.includes("<key>StartInterval</key><integer>1800</integer>"));
-  assert.ok(buildLaunchdPlist({ sigaaCmd: "/a&b<c>", username: "x" }).includes("<string>/a&amp;b&lt;c&gt;</string>"));
+  assert.ok(buildLaunchdPlist({ nodeCmd: "/n", sigaaCmd: "/a&b<c>", username: "x" }).includes("<string>/a&amp;b&lt;c&gt;</string>"));
 });
 
-test("build cron line uses resolved command and username", () => {
-  assert.equal(buildCronLine({ sigaaCmd: "/opt/bin/sigaa", username: "alice" }), "*/30 * * * * SIGAA_USER=alice /opt/bin/sigaa sync");
-  assert.equal(buildCronLine({ sigaaCmd: "/opt/bin/sigaa", username: "o'brien" }), "*/30 * * * * SIGAA_USER='o'\"'\"'brien' /opt/bin/sigaa sync");
-  assert.equal(buildCronLine({ sigaaCmd: "/opt/bin/sigaa", username: "" }), "*/30 * * * * SIGAA_USER='' /opt/bin/sigaa sync");
+test("build cron line runs the resolved command with an absolute node, and the username", () => {
+  const nodeCmd = "/opt/node/bin/node";
+  assert.equal(buildCronLine({ nodeCmd, sigaaCmd: "/opt/bin/sigaa", username: "alice" }), "*/30 * * * * SIGAA_USER=alice /opt/node/bin/node /opt/bin/sigaa sync");
+  assert.equal(buildCronLine({ nodeCmd, sigaaCmd: "/opt/bin/sigaa", username: "o'brien" }), "*/30 * * * * SIGAA_USER='o'\"'\"'brien' /opt/node/bin/node /opt/bin/sigaa sync");
+  assert.equal(buildCronLine({ nodeCmd, sigaaCmd: "/opt/bin/sigaa", username: "" }), "*/30 * * * * SIGAA_USER='' /opt/node/bin/node /opt/bin/sigaa sync");
 });
 
 test("schedules pin the institution", () => {
-  const plist = buildLaunchdPlist({ sigaaCmd: "/opt/bin/sigaa", username: "alice", institution: "ufpb" });
-  const line = buildCronLine({ sigaaCmd: "/opt/bin/my sigaa", username: "alice", institution: "ufpb" });
+  const plist = buildLaunchdPlist({ nodeCmd: "/opt/bin/node", sigaaCmd: "/opt/bin/sigaa", username: "alice", institution: "ufpb" });
+  const line = buildCronLine({ nodeCmd: "/opt/my node/node", sigaaCmd: "/opt/bin/my sigaa", username: "alice", institution: "ufpb" });
   assert.ok(plist.includes("<key>SIGAA_INSTITUTION</key><string>ufpb</string></dict>"));
-  assert.equal(line, "*/30 * * * * SIGAA_USER=alice SIGAA_INSTITUTION=ufpb '/opt/bin/my sigaa' sync");
+  assert.equal(line, "*/30 * * * * SIGAA_USER=alice SIGAA_INSTITUTION=ufpb '/opt/my node/node' '/opt/bin/my sigaa' sync");
 });
 
 test("resolve script prefers path lookup", () => {
@@ -406,7 +408,7 @@ test("session setup without keyring points at SIGAA_SESSION", withTemp(async hom
     assert.ok(io.stdout.includes("Set SIGAA_SESSION"));
     assert.ok(io.stdout.includes("keyring or SIGAA_SESSION"));
     assert.ok(io.stdout.includes("Log in to SIGAA in your browser, then copy the request's whole Cookie value\n"));
-    assert.ok(io.stdout.includes("*/30 * * * * SIGAA_USER=alice SIGAA_INSTITUTION=example /opt/bin/sigaa sync\n"));
+    assert.ok(io.stdout.includes("*/30 * * * * SIGAA_USER=alice SIGAA_INSTITUTION=example /opt/bin/node /opt/bin/sigaa sync\n"));
     assert.deepEqual(env.split("\n").filter(Boolean), ["SIGAA_USER=alice", "SIGAA_SESSION=replace-with-your-cookie-header"]);
     assert.equal(io.stderr, "SIGAA Cookie header: ");
   } finally {
@@ -436,6 +438,6 @@ test("the macOS schedule writes a launchd plist under the home directory", withT
   assert.equal(await runInit(deps(home, io, { which: () => null, executable: "/opt/bin/node" }), settings), 0);
   const plistPath = join(home, "Library", "LaunchAgents", "ai.sigaa.sync.plist");
   assert.ok(existsSync(plistPath));
-  assert.equal(readFileSync(plistPath, "utf8"), buildLaunchdPlist({ sigaaCmd: "/opt/bin/sigaa", username: "alice", institution: "ufpb" }));
+  assert.equal(readFileSync(plistPath, "utf8"), buildLaunchdPlist({ nodeCmd: "/opt/bin/node", sigaaCmd: "/opt/bin/sigaa", username: "alice", institution: "ufpb" }));
   assert.ok(io.stdout.includes(`wrote ${plistPath}\nload it with: launchctl load ${plistPath}\n`));
 }));
