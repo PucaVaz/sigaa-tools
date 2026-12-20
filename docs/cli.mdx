@@ -349,3 +349,34 @@ maiúsculas nem acentos: `jose` encontra `JOSÉ`, e `ana` não encontra `MARIANA
 Se a lista de alguma turma não puder ser lida, o comando avisa no stderr, a
 saída JSON traz `complete: false` e a turma em `errors`, e o código de saída é
 1: o colega que não apareceu pode estar justamente nessa turma.
+
+## Caixa Postal, ao vivo (networked)
+
+### `messages`
+
+Lista as mensagens da Caixa Postal do SIGAA (a caixa de entrada), ou mostra uma
+delas. Busca ao vivo no SIGAA, e nada é guardado no banco. Só na UFPB.
+
+```bash
+sigaa messages
+sigaa messages --unread
+sigaa messages show 1234567
+sigaa messages show 1234567 --json
+```
+
+| Argumento / flag | Descrição |
+|---|---|
+| `--unread` | só as não lidas |
+| `show ID` | mostra uma mensagem completa: assunto, remetente, unidade, data e texto |
+| `--json` | saída em JSON |
+
+Listar não marca nada. **Abrir uma mensagem não lida com `show` a marca como
+lida no SIGAA**, como acontece no portal. Nenhum comando envia, responde ou
+apaga mensagens.
+
+No MCP, use `sigaa_list_messages` (com `unread_only`) e `sigaa_get_message`.
+Abrir uma mensagem pelo MCP também a marca como lida.
+
+Se a página da caixa de entrada não puder ser lida, o comando sai com código 1
+e mostra o motivo, em vez de uma lista vazia. Não há suporte para mais de uma
+página de mensagens, anexos, a Caixa de Saída nem a Lixeira.

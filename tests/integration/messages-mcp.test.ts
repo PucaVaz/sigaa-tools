@@ -115,3 +115,17 @@ test("failures are tool errors, never an empty inbox", async () => {
   assert.equal(errorText(ufg), `Error executing tool ${LIST}: ufg: unsupported feature messages`);
   assert.equal(errorText(noAccount), `Error executing tool ${LIST}: no credentials available`);
 });
+
+test("tool descriptions say opening an unread message marks it read, never that the tools are read-only", async () => {
+  const box = sandbox();
+  try {
+    const tools = await listTools(liveEnv("typescript", box), { full: true });
+    const description = (name: string) => tools.find(tool => tool.name === name)?.description ?? "";
+    assert.doesNotMatch(description(LIST), /read-only/);
+    assert.doesNotMatch(description(GET), /read-only/);
+    assert.match(description(GET), /marks it read in SIGAA/);
+    assert.match(description(LIST), /does not mark/);
+  } finally {
+    removeSandbox(box);
+  }
+});

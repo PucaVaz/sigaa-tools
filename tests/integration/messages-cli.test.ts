@@ -142,3 +142,9 @@ test("parity runs see the reference's surface: no messages command", async () =>
   assert.doesNotMatch(reference.stdout, /messages/);
   assert.match(full.stdout, /messages/);
 });
+
+test("help warns that showing an unread message marks it read in SIGAA", async () => {
+  const [help] = await runMessages({}, [{ args: ["messages", "--help"] }]);
+  assert.doesNotMatch(help.stdout, /read-only/);
+  assert.match(help.stdout.replace(/\s+/g, " "), /show one message by its id; an unread message marks it read in SIGAA/);
+});

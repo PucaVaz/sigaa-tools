@@ -1,7 +1,8 @@
 /**
  * `sigaa messages [--unread] [--json]` and `sigaa messages show <id> [--json]`:
  * the Caixa Postal, read live. TS-only (the Python reference has no mailbox).
- * Read-only: nothing is sent, replied to, removed or marked.
+ * Nothing is sent, replied to or removed. Listing marks nothing; showing an
+ * unread message marks it read, as SIGAA's portal does.
  */
 import type { Message, MessageSummary } from "../../../packages/core/src/domain/models.js";
 import { requireMailbox } from "../../../packages/sigaa-client/src/institutions/mailbox.js";
@@ -74,11 +75,11 @@ const showMessage: LiveHandler = context => readMailbox(context, async found => 
 export const MESSAGES_COMMAND: LiveCommand = {
   spec: {
     name: "messages",
-    help: "Caixa Postal messages: list the inbox, or show one message (networked, read-only)",
+    help: "Caixa Postal messages: list the inbox, or show one message (networked)",
     options: [flag("--unread", "list only unread messages"), JSON_FLAG],
     subcommands: [{
       name: "show",
-      help: "show one message by its id",
+      help: "show one message by its id; an unread message marks it read in SIGAA",
       options: [JSON_FLAG],
       positionals: [{ name: "message_id", help: "the id `sigaa messages` lists" }],
     }],

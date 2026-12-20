@@ -1,7 +1,8 @@
 /**
  * Caixa Postal tools, read live. TS-only (the Python reference has no
- * mailbox). Read-only: there is deliberately no tool that sends, replies,
- * removes or marks a message.
+ * mailbox). There is deliberately no tool that sends, replies, removes or
+ * marks a message; the one change is SIGAA's own: opening an unread message
+ * marks it read, as the portal does.
  */
 import { requireMailbox } from "../../sigaa-client/src/institutions/mailbox.js";
 import type { McpContext } from "./context.js";
@@ -18,7 +19,7 @@ export function messageToolSpecs(context: McpContext): Map<string, ToolSpec> {
     {
       name: "sigaa_list_messages",
       description: "List the student's SIGAA Caixa Postal (inbox) messages: id, subject, sender, date and "
-        + "whether each is unread. Networked, read-only. Subjects in the list may be cut short; open a message "
+        + "whether each is unread. Networked; listing does not mark any message read. Subjects in the list may be cut short; open a message "
         + `with sigaa_get_message for its full subject and text. ${UNTRUSTED_TEXT_NOTE}`,
       params: [{ name: "unread_only", type: "boolean", default: false }],
       output: "list",
@@ -32,7 +33,8 @@ export function messageToolSpecs(context: McpContext): Map<string, ToolSpec> {
     {
       name: "sigaa_get_message",
       description: "Open one SIGAA Caixa Postal message by the id sigaa_list_messages returned: full subject, "
-        + `sender's name and unit, date and body. Networked, read-only. ${UNTRUSTED_TEXT_NOTE}`,
+        + "sender's name and unit, date and body. Networked. Opening an unread message marks it read in SIGAA, "
+        + `as the portal does; nothing is sent, replied to or removed. ${UNTRUSTED_TEXT_NOTE}`,
       params: [text("message_id")],
       output: "none",
       run: async args => {
