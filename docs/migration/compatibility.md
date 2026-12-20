@@ -5,8 +5,8 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | Surface | Capability | Evidence status |
 |---|---|---|
 | CLI | `login` | Verified: stdout/stderr/exit and resulting keyring entries identical to Python against the mock UFPB (prompted username, `--user`, rejected password, empty stdin) on a shared scratch keyring; interactive tty path and real OS keychain need a live check |
-| CLI | `init` | Partial: setup wizard ported with behavior tests mirroring test_setup_wizard.py; first sync wired once `sync` lands (slice 5); writes Python program names (`sigaa`, `sigaa-mcp`) into MCP config/cron/plist exactly as the reference — whether the TS bins should be named instead is a user decision |
-| CLI | `sync` | Pending |
+| CLI | `init` | Partial: setup wizard ported with behavior tests mirroring test_setup_wizard.py and calls the ported `sync`; no end-to-end Python parity run of the interactive wizard; writes Python program names (`sigaa`, `sigaa-mcp`) into MCP config/cron/plist exactly as the reference — whether the TS bins should be named instead is a user decision |
+| CLI | `sync` | Verified: stdout/stderr/exit, request sequence, login count and resulting store identical to Python against the mock UFPB (baseline, no changes, new items, `--bodies`, rejected login, dropped connection/HTTP 500 with POSTs not resent, changed markup -> parse failure, empty panel with notice, expiry mid-sync, parallel sessions); live UFPB check pending |
 | CLI | `classes` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
 | CLI | `grades` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--class` breakdown) |
 | CLI | `curriculum` | Pending |
@@ -28,7 +28,7 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | CLI | `plan` | Pending |
 | CLI | `classmates` | Pending |
 | CLI | `whatsnew` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--mark-seen`, stale-sync warning) |
-| CLI | `watch` | Pending |
+| CLI | `watch` | Verified: `--once --json/--jsonl --bodies --fail-on-error` NDJSON byte-identical to Python on the mock scenarios (only `detected_at`/clock stamps normalized); closing `sync` event `changes|no_changes|failed|baseline`; staged `error` events; `watch_state` independent of `is_new`. SIGINT during `sync` uses Node's default handling (no "setup cancelled" line) |
 | MCP | `sigaa_list_classes` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_list_professors` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
 | MCP | `sigaa_list_news` | Verified: identical content, structuredContent and isError vs Python stdio server, incl. capability-gate errors |
@@ -57,7 +57,7 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | MCP | `sigaa_download_declaracao_vinculo` | Pending |
 | MCP | `sigaa_download_atestado_matricula` | Pending |
 | MCP | `sigaa_matricula_open_turmas` | Pending |
-| MCP | `sigaa_sync` | Pending |
+| MCP | `sigaa_sync` | Verified: response identical to Python on the mock; input schema emitted by zod (no pydantic `title`/`default`), as for the other tools |
 
 
 | Cross-cutting | Status |
@@ -71,7 +71,7 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | SIPAC | Public client + parsers ported (rate limiter, redirects, Retry-After); loopback behavior tests and parser parity; live check pending |
 | SigaaClient | Ported; same results and same request sequence as the Python client against the mock in every tested scenario |
 | SQLite | Writable store ported (schema, additive migrations with pre-migration backup, repository, `sync_run`, `watch_state`); CLI and MCP open it like Python (`--db`, `SIGAA_DB`, XDG default, created on first use). Keyring-selected active institution read like Python |
-| Watch/unread | Not ported |
+| Watch/unread | Ported: deterministic watcher over `watch_state`, separate from `is_new` (Python parity on the mock) |
 | Mock UFPB HTTP fixture server | `tests/mock-ufpb/server.ts`: loopback UFPB simulator (logon + ALTCHA verified server-side, portal, turma entry, turma menus, news bodies, events, downloads via file-host redirect, curriculum JSON, matrícula and extension flows) with scenarios (session expiry, dropped connection, HTTP 500, rejected login, empty news, changed markup). The Python reference runs against it unmodified through `tests/support/python-mock-shim/sitecustomize.py`; TS via `tests/support/mock-origin.ts` |
 | Keyring | `packages/credentials`: python-keyring compatible adapters (macOS `security`, Linux `secret-tool` with python-keyring's SecretService attributes, null/fail; `PYTHON_KEYRING_BACKEND` honored for null/fail); Settings resolution identical to `sigaa.config` on 51 probed scenarios; active institution and account read from the keyring in CLI and MCP; startup warnings byte-identical. Not ported: keyringrc.cfg, kwallet, Windows (behaves like the fail backend). Real keychain/Secret Service interop needs a live check |
 | CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command); usage/help text differs. Unported reference commands exit 2 with an explicit not-ported message |
