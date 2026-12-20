@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
-import { Capability, DEFAULT_INSTITUTION, institutionCapabilities, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
+import { Capability, requireCapability } from "../../../packages/core/src/domain/capabilities.js";
 import { UnsupportedFeatureError } from "../../../packages/core/src/domain/errors.js";
-import { defaultDbPath, openStore } from "../../../packages/storage-sqlite/src/store.js";
+import { openStore } from "../../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../../packages/storage-sqlite/src/python-json.js";
+import { cliSettings, configContext, processConfig, uncaughtErrorLine } from "./settings-context.js";
+import { runSetupCommand, SETUP_COMMANDS } from "./login-commands.js";
 import { help, parseCommandLine, usage, UsageError } from "./args.js";
 import type { CommandSpec, OptionSpec } from "./args.js";
 import * as store from "./store-commands.js";
@@ -39,13 +40,19 @@ const PORTED: PortedCommand[] = [
 // Reference commands that have no TypeScript port yet: named so they fail
 // explicitly instead of looking like typos or succeeding with nothing.
 const NOT_PORTED = [
-  "login", "init", "sync", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
+  "sync", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
   "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "attendance",
   "plan", "classmates", "watch", "onboard",
 ];
 
+const SETUP_SPECS: CommandSpec[] = [
+  { name: "login", help: "store password in keychain and verify", options: [value("--institution")] },
+  { name: "init", help: "interactive first-run setup wizard", options: [value("--institution")] },
+];
+
 function commandSpecs(): CommandSpec[] {
   return [
+    ...SETUP_SPECS,
     ...PORTED.map(command => command.spec),
     ...NOT_PORTED.map(name => ({ name, help: "(not ported to TypeScript yet)", options: [], passthrough: true })),
   ];
@@ -56,7 +63,7 @@ function localToday() {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
 }
 
-function main(argv: string[]): number {
+function main(argv: string[]): number | Promise<number> {
   const specs = commandSpecs();
   const out = (text: string) => process.stdout.write(text);
   const err = (text: string) => process.stderr.write(text);
@@ -77,21 +84,21 @@ function main(argv: string[]): number {
     return EXIT_USAGE;
   }
   const command = PORTED.find(candidate => candidate.spec.name === parsed.command);
-  if (!command) {
+  if (!command && !SETUP_COMMANDS.includes(parsed.command ?? "")) {
     out(`${help(PROGRAM, GLOBAL_OPTIONS, specs)}\n`);
     return EXIT_FAILURE;
   }
 
-  // Keyring-selected institutions arrive with the credentials adapter.
-  const institution = process.env.SIGAA_INSTITUTION || DEFAULT_INSTITUTION;
+  const config = processConfig(err);
+  let settings;
   try {
-    institutionCapabilities(institution);
+    settings = cliSettings(configContext(config), parsed.global, parsed.values.institution as string | undefined);
   } catch (error) {
-    err(`${PROGRAM}: ${(error as Error).message}\n`);
+    err(`${uncaughtErrorLine(error)}\n`);
     return EXIT_FAILURE;
   }
-  const dbOverride = parsed.global.db as string | undefined;
-  const dbPath = defaultDbPath(dbOverride ? { SIGAA_DB: dbOverride } : process.env, homedir(), institution);
+  if (!command) return runSetupCommand(parsed, settings, config, out);
+  const { institution, dbPath } = settings;
 
   try {
     if (command.capability) requireCapability(institution, command.capability);
@@ -112,4 +119,4 @@ function main(argv: string[]): number {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+void Promise.resolve(main(process.argv.slice(2))).then(code => { process.exitCode = code; });

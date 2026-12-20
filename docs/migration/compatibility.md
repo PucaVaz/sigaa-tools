@@ -4,8 +4,8 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 
 | Surface | Capability | Evidence status |
 |---|---|---|
-| CLI | `login` | Partial: ALTCHA v2 challenge solving (CPU/Metal/CUDA) and UFPB password-login flow ported and verified against mock HTTP; OS keyring and CLI subcommand pending |
-| CLI | `init` | Pending |
+| CLI | `login` | Verified: stdout/stderr/exit and resulting keyring entries identical to Python against the mock UFPB (prompted username, `--user`, rejected password, empty stdin) on a shared scratch keyring; interactive tty path and real OS keychain need a live check |
+| CLI | `init` | Partial: setup wizard ported with behavior tests mirroring test_setup_wizard.py; first sync wired once `sync` lands (slice 5); writes Python program names (`sigaa`, `sigaa-mcp`) into MCP config/cron/plist exactly as the reference — whether the TS bins should be named instead is a user decision |
 | CLI | `sync` | Pending |
 | CLI | `classes` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores |
 | CLI | `grades` | Verified: byte-identical stdout/stderr, exit status and resulting `is_new` state vs Python on synthetic, empty and real (disposable copy) stores (incl. `--class` breakdown) |
@@ -70,10 +70,10 @@ Inventory rechecked at reference: 67 modules, 13,264 lines, 60 test files, 74 HT
 | Parsers | All 20 `sigaa/parsers/*.py` modules ported on a BeautifulSoup-compatible tree (parse5 with implied elements unwrapped to match lxml on every fixture); fixture parity incl. raised errors; `parse_cra_pdf` ported with a zero-dependency PDF reader matching pypdf layout text on synthetic PDFs (real histórico check pending) |
 | SIPAC | Public client + parsers ported (rate limiter, redirects, Retry-After); loopback behavior tests and parser parity; live check pending |
 | SigaaClient | Ported; same results and same request sequence as the Python client against the mock in every tested scenario |
-| SQLite | Writable store ported (schema, additive migrations with pre-migration backup, repository, `sync_run`, `watch_state`); CLI and MCP open it like Python (`--db`, `SIGAA_DB`, XDG default, created on first use). Keyring-selected active institution pending |
+| SQLite | Writable store ported (schema, additive migrations with pre-migration backup, repository, `sync_run`, `watch_state`); CLI and MCP open it like Python (`--db`, `SIGAA_DB`, XDG default, created on first use). Keyring-selected active institution read like Python |
 | Watch/unread | Not ported |
 | Mock UFPB HTTP fixture server | `tests/mock-ufpb/server.ts`: loopback UFPB simulator (logon + ALTCHA verified server-side, portal, turma entry, turma menus, news bodies, events, downloads via file-host redirect, curriculum JSON, matrícula and extension flows) with scenarios (session expiry, dropped connection, HTTP 500, rejected login, empty news, changed markup). The Python reference runs against it unmodified through `tests/support/python-mock-shim/sitecustomize.py`; TS via `tests/support/mock-origin.ts` |
-| Keyring | Not ported |
+| Keyring | `packages/credentials`: python-keyring compatible adapters (macOS `security`, Linux `secret-tool` with python-keyring's SecretService attributes, null/fail; `PYTHON_KEYRING_BACKEND` honored for null/fail); Settings resolution identical to `sigaa.config` on 51 probed scenarios; active institution and account read from the keyring in CLI and MCP; startup warnings byte-identical. Not ported: keyringrc.cfg, kwallet, Windows (behaves like the fail backend). Real keychain/Secret Service interop needs a live check |
 | CLI usage errors and help | Exit status 2 matches argparse (unknown flag, bad choice, global flag after command); usage/help text differs. Unported reference commands exit 2 with an explicit not-ported message |
 | Hosted mode | `SIGAA_MODE=hosted` accepted; it withholds only download tools, none ported yet; unknown modes refuse startup |
 | Local package | Alternate names installed under disposable prefix only |
