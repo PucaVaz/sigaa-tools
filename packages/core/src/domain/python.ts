@@ -39,3 +39,35 @@ export class ValueError extends Error {
     this.name = new.target.name;
   }
 }
+
+/** Python's `LookupError` (raised for an unknown codec name). */
+export class LookupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+/** Python's `FileExistsError`: an exclusive create found the path taken. */
+export class FileExistsError extends Error {
+  readonly code = "EEXIST";
+
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+/** Python's code-point ordering of str, unlike JS's UTF-16 default sort. */
+export function compareCodePoints(left: string, right: string): number {
+  const a = [...left];
+  const b = [...right];
+  for (let index = 0; index < Math.min(a.length, b.length); index++) {
+    const difference = (a[index].codePointAt(0) as number) - (b[index].codePointAt(0) as number);
+    if (difference !== 0) return difference;
+  }
+  return a.length - b.length;
+}
+
+/** Python's `KeyError`: a missing mapping key, such as an undeclared menu label. */
+export class KeyError extends LookupError {}
