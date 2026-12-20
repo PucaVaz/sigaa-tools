@@ -1,0 +1,31 @@
+{
+  "name": "sigaa-tools-ts-review",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
+    "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.19.2"
+  },
+  "bin": {
+    "sigaa-ts": "dist/apps/cli/src/main.js",
+    "sigaa-mcp-ts": "dist/apps/mcp-local/src/main.js"
+  },
+  "files": [
+    "dist/apps",
+    "dist/packages"
+  ]
+}
