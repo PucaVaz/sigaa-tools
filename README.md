@@ -51,10 +51,12 @@ sigaa curriculum           # live progress & required courses
 sigaa cra --json           # official CRA as JSON
 sigaa extensao             # extension participations + available declarations/certificates
 sigaa selecao-extensao --search trilha   # extension actions open for selection
+sigaa messages --unread    # Caixa Postal inbox: unread messages from teachers
+sigaa messages show ID     # open one message (marks it read in SIGAA)
 sigaa watch --once --json  # sync and report changes as JSON (see Notifications)
 ```
 
-Store-backed commands (`classes`, `news`, `grades`, `deadlines`) are fast and offline. Network commands (`sync`, `watch`, `curriculum`, `cra`, `extensao`, `selecao-extensao`, downloads) need internet.
+Store-backed commands (`classes`, `news`, `grades`, `deadlines`) are fast and offline. Network commands (`sync`, `watch`, `curriculum`, `cra`, `extensao`, `selecao-extensao`, `messages`, downloads) need internet.
 
 ## SIPAC public process lookup
 
@@ -96,8 +98,14 @@ Tools: `sigaa_list_classes`, `sigaa_list_news`, `sigaa_get_news_body`,
 `sipac_get_public_process`, `sipac_search_public_processes`,
 `sigaa_download_historico`,
 `sigaa_download_declaracao_vinculo`, `sigaa_download_atestado_matricula`,
-`sigaa_sync`. Store-backed reads are offline; sync, live lookups, and downloads
-touch the network.
+`sigaa_sync`, `sigaa_list_messages`, `sigaa_get_message`. Store-backed reads are
+offline; sync, live lookups, and downloads touch the network.
+
+`sigaa_list_messages(unread_only=false)` lists the SIGAA Caixa Postal inbox (id,
+subject, sender, date, unread flag) and marks nothing. `sigaa_get_message(message_id)`
+returns one message's full subject, sender, unit, date and body; opening an unread
+message marks it read in SIGAA, as the portal does. Nothing sends, replies to or
+deletes a message. UFPB only.
 
 `sipac_get_public_process(number)` returns the public process metadata exposed
 by UFPB: general data, interested parties, documents and public download links,
