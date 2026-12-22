@@ -14,8 +14,8 @@ cd sigaa-for-ai-agents
 ## 2. Make a change and test it
 
 - Fix a bug, improve docs, add a test, or improve an error message.
-- Run tests locally: `pytest`
-- Run linting: `ruff check .`
+- Install and run tests locally: `npm ci && npm test`
+- Run linting and type checks: `npm run lint && npm run typecheck`
 
 ## 3. Open a pull request
 

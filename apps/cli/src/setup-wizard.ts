@@ -97,9 +97,8 @@ export interface InitOptions {
   settingsFor?: (key: string) => Settings;
 }
 
-// Source uvx resolves the server from. Switch to "sigaa-tools[mcp]" once the
-// package is published to PyPI; the generated config keeps working either way.
-export const MCP_PACKAGE_SPEC = "sigaa-tools[mcp] @ git+https://github.com/PucaVaz/sigaa-tools";
+// npm package npx resolves the MCP server from; it ships the `sigaa-mcp` bin.
+export const NPM_PACKAGE = "sigaa-tools";
 
 const INCORRECT_CREDENTIALS = "incorrect username or password. check credentials and try again.";
 const NETWORK_FAILURE = "network error. check your internet connection and try again.";
@@ -257,15 +256,15 @@ export interface McpServer {
 }
 
 /**
- * Return an MCP server entry, preferring a portable `uvx` invocation.
+ * Return an MCP server entry, preferring a portable `npx` invocation.
  *
  * Pass `username` only when keyring cannot store the active account; the
  * server otherwise reads it back itself, keeping the config free of personal
  * data so it can be committed alongside the project.
  */
 export function buildMcpServer(options: { username?: string | null; institution?: string | null }, lookup: ScriptLookup): McpServer {
-  const server: McpServer = lookup.which("uv")
-    ? { command: "uvx", args: ["--from", MCP_PACKAGE_SPEC, "sigaa-mcp"] }
+  const server: McpServer = lookup.which("npx")
+    ? { command: "npx", args: ["-y", "--package", NPM_PACKAGE, "sigaa-mcp"] }
     : { command: resolveScript("sigaa-mcp", lookup) };
   const env: Record<string, string> = {};
   if (options.username) env.SIGAA_USER = options.username;
@@ -306,12 +305,14 @@ function shellQuote(text: string): string {
 }
 
 export interface ScheduleOptions {
+  /** Absolute node: launchd and cron run with a PATH where `#!/usr/bin/env node` finds none. */
+  nodeCmd: string;
   sigaaCmd: string;
   username: string;
   institution?: string | null;
 }
 
-export function buildLaunchdPlist({ sigaaCmd, username, institution }: ScheduleOptions): string {
+export function buildLaunchdPlist({ nodeCmd, sigaaCmd, username, institution }: ScheduleOptions): string {
   const institutionXml = institution ? `<key>SIGAA_INSTITUTION</key><string>${xmlEscape(institution)}</string>` : "";
   return (
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
@@ -321,6 +322,7 @@ export function buildLaunchdPlist({ sigaaCmd, username, institution }: ScheduleO
     `  <key>Label</key><string>${LAUNCHD_LABEL}</string>\n` +
     "  <key>ProgramArguments</key>\n" +
     "  <array>\n" +
+    `    <string>${xmlEscape(nodeCmd)}</string>\n` +
     `    <string>${xmlEscape(sigaaCmd)}</string>\n` +
     "    <string>sync</string>\n" +
     "  </array>\n" +
@@ -331,9 +333,9 @@ export function buildLaunchdPlist({ sigaaCmd, username, institution }: ScheduleO
   );
 }
 
-export function buildCronLine({ sigaaCmd, username, institution }: ScheduleOptions): string {
+export function buildCronLine({ nodeCmd, sigaaCmd, username, institution }: ScheduleOptions): string {
   const selection = institution ? ` SIGAA_INSTITUTION=${shellQuote(institution)}` : "";
-  return `*/30 * * * * SIGAA_USER=${shellQuote(username)}${selection} ${shellQuote(sigaaCmd)} sync`;
+  return `*/30 * * * * SIGAA_USER=${shellQuote(username)}${selection} ${shellQuote(nodeCmd)} ${shellQuote(sigaaCmd)} sync`;
 }
 
 export function writeEnvTemplate(context: ConfigContext, path: string, options: { username: string; institution?: string | null }): void {
@@ -375,16 +377,17 @@ function syncSettings(context: ConfigContext, settings: Settings, login: LoginRe
 function writeSchedule(deps: WizardDeps, username: string, institution: string): void {
   const { io, context } = deps;
   const sigaaCmd = resolveScript("sigaa", deps);
+  const nodeCmd = deps.executable;
   if (deps.systemName === "Darwin") {
     const plistPath = join(context.home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
     mkdirSync(dirname(plistPath), { recursive: true });
-    writeFileSync(plistPath, buildLaunchdPlist({ sigaaCmd, username, institution }), "utf8");
+    writeFileSync(plistPath, buildLaunchdPlist({ nodeCmd, sigaaCmd, username, institution }), "utf8");
     io.out(`wrote ${plistPath}\n`);
     io.out(`load it with: launchctl load ${plistPath}\n`);
     return;
   }
   io.out("Add this cron entry:\n");
-  io.out(`${buildCronLine({ sigaaCmd, username, institution })}\n`);
+  io.out(`${buildCronLine({ nodeCmd, sigaaCmd, username, institution })}\n`);
   io.out(`The secret must come from keyring or ${secretEnv(profileOf(context, institution))}.\n`);
 }
 

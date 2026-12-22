@@ -50,8 +50,11 @@ sigaa watch --once --bodies --json --fail-on-error
 Cron (a cada 30 minutos):
 
 ```cron
-*/30 * * * * $HOME/.local/bin/sigaa watch --once --bodies --jsonl --fail-on-error >> $HOME/.local/state/sigaa-watch.jsonl
+*/30 * * * * /usr/bin/node /usr/local/bin/sigaa watch --once --bodies --jsonl --fail-on-error >> $HOME/.local/state/sigaa-watch.jsonl
 ```
+
+O `PATH` do cron normalmente não tem o `node` nem o `sigaa`: troque os dois
+caminhos pelos que `which node` e `which sigaa` mostram na sua máquina.
 
 Processo contínuo, uma linha por evento:
 

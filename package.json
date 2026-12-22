@@ -1,7 +1,23 @@
 {
-  "name": "sigaa-tools-ts-review",
-  "version": "0.0.0",
-  "private": true,
+  "name": "sigaa-tools",
+  "version": "0.3.0",
+  "description": "Unofficial CLI and MCP server for SIGAA UFPB and public SIPAC process lookup",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PucaVaz/sigaa-tools.git"
+  },
+  "homepage": "https://github.com/PucaVaz/sigaa-tools#readme",
+  "bugs": {
+    "url": "https://github.com/PucaVaz/sigaa-tools/issues"
+  },
+  "keywords": [
+    "sigaa",
+    "ufpb",
+    "sipac",
+    "mcp",
+    "cli"
+  ],
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -13,7 +29,8 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test \"dist/tests/**/*.test.js\"",
     "lint": "npm run build && node --test dist/tests/compatibility/boundaries.test.js",
-    "smoke:pack": "npm run build && node scripts/pack-smoke.mjs"
+    "smoke:pack": "npm run build && node scripts/pack-smoke.mjs",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -31,5 +48,9 @@
   "files": [
     "dist/apps",
     "dist/packages"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }
