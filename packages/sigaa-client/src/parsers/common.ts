@@ -27,6 +27,14 @@ export function fold(value: string): string {
   return casefold(clean(value).normalize("NFKD").replace(ASCII_ONLY_RE, ""));
 }
 
+const EMAIL_RE = /[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+/gu;
+const EMAIL_MASK = "[e-mail]";
+
+/** Replace every e-mail address in a SIGAA message (it may name the student's). */
+export function maskEmails(value: string): string {
+  return value.replace(EMAIL_RE, EMAIL_MASK);
+}
+
 export function normalized(value: string): string {
   return casefold(clean(value));
 }

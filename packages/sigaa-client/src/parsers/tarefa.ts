@@ -15,7 +15,7 @@ import { pageParser } from "./variants.js";
 // jsfcljs(getElementById('<form>'),{'<field>':'<field>','id':'<event>','idTurma':'<turma>'},'')
 const ONCLICK_RE = /getElementById\('([^']+)'\),\{'([^']+)':'[^']+','id':'(\d+)','idTurma':'(\d+)'/;
 // SIGAA renders this when a task is opened outside its submission window.
-const NOTICE_RE = /Esta tarefa só estará dispon/i;
+export const TASK_CLOSED_NOTICE_RE = /Esta tarefa só estará dispon/i;
 // The "Arquivo do Professor" row links to the teacher's attached file.
 const ATTACHMENT_RE = /Baixar arquivo enviado/i;
 const NOTICE_FIELD = "Aviso";
@@ -42,7 +42,7 @@ export function buildEventPostback(portalHtml: string, eventId: string, viewstat
 }
 
 function recognizedEvent(soup: Soup): boolean {
-  return eventForm(soup) !== null || soup.findString(NOTICE_RE) !== null;
+  return eventForm(soup) !== null || soup.findString(TASK_CLOSED_NOTICE_RE) !== null;
 }
 
 /**
@@ -57,7 +57,7 @@ export const parseTarefaBody = pageParser(
   (soup: Soup): Record<string, string> | null => {
     const form = eventForm(soup);
     if (form === null) {
-      const notice = soup.findString(NOTICE_RE);
+      const notice = soup.findString(TASK_CLOSED_NOTICE_RE);
       return notice ? { [NOTICE_FIELD]: pyStrip(notice.data) } : null;
     }
     const fields: Record<string, string> = {};
