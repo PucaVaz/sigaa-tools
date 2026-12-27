@@ -23,9 +23,16 @@ import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, sep } from "node:path";
 
+import type { StoredDeadline } from "../../../core/src/domain/models.js";
+import type { PreparedSubmission, SubmissionOutcome } from "../client.js";
 import { pyRepr, ValueError } from "../python.js";
 
 export const MAX_SUBMISSION_BYTES = 20 * 1024 * 1024;
+export const STATUS_CONFIRMATION_REQUIRED = "confirmation_required";
+// Deadline kinds whose event page is a task page.
+const TASK_KINDS: ReadonlySet<string> = new Set(["tarefa", "atividade"]);
+const TASK_NAME_FIELD = "Nome da Tarefa";
+const PERIOD_FIELD = "Período";
 const TOKEN_LENGTH = 16;
 const TOKEN_DOMAIN = "sigaa-task-submission";
 const HOME_PREFIX = "~/";
@@ -34,6 +41,9 @@ const OPEN_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBL
 
 /** A local file the submission rule refuses; nothing was sent. */
 export class SubmissionFileError extends ValueError {}
+
+/** A submission request refused before any request to SIGAA. */
+export class SubmissionRequestError extends ValueError {}
 
 export interface SubmissionFile {
   readonly name: string;
@@ -150,4 +160,51 @@ function readExactly(descriptor: number, size: number, path: string): Buffer {
   }
   if (total !== size) throw new SubmissionFileError(`file changed while it was read: ${pyRepr(path)}`);
   return buffer.subarray(0, size);
+}
+
+/** The stored deadline a submission targets; it must exist and be a task. */
+export function requireTaskDeadline(deadlines: readonly StoredDeadline[], deadlineId: string, syncCommand: string): StoredDeadline {
+  const deadline = deadlines.find(candidate => candidate.id === deadlineId);
+  if (deadline === undefined) {
+    throw new SubmissionRequestError(`deadline id ${deadlineId} not found in store; run ${syncCommand} first`);
+  }
+  if (deadline.kind === null || !TASK_KINDS.has(deadline.kind)) {
+    throw new SubmissionRequestError(`deadline id ${deadlineId} is not a tarefa (kind: ${deadline.kind ?? "unknown"})`);
+  }
+  return deadline;
+}
+
+/** Refuse a confirmation that does not echo the token a preview of this task and file returned. */
+export function requireConfirmation(deadlineId: string, file: SubmissionFile, token: string | null, tokenName: string): void {
+  if (!token) throw new SubmissionRequestError(`confirming needs the ${tokenName} a preview returned; preview first`);
+  if (token !== confirmationToken(deadlineId, file)) {
+    throw new SubmissionRequestError(
+      `${tokenName} does not match this task and file (the file may have changed since the preview); preview again`,
+    );
+  }
+}
+
+function summary(deadline: StoredDeadline, file: SubmissionFile, prepared: PreparedSubmission): Record<string, unknown> {
+  return {
+    deadline_id: deadline.id,
+    title: deadline.title,
+    task_name: prepared.task?.[TASK_NAME_FIELD] ?? null,
+    period: prepared.task?.[PERIOD_FIELD] ?? null,
+    file: { name: file.name, path: file.path, bytes: file.size, sha256: file.sha256 },
+  };
+}
+
+export function previewToDict(deadline: StoredDeadline, file: SubmissionFile, prepared: PreparedSubmission): Record<string, unknown> {
+  return {
+    status: STATUS_CONFIRMATION_REQUIRED,
+    ...summary(deadline, file, prepared),
+    defaulted_fields: [...prepared.form.defaultedFields],
+    confirmation_token: confirmationToken(deadline.id, file),
+  };
+}
+
+export function outcomeToDict(
+  deadline: StoredDeadline, file: SubmissionFile, prepared: PreparedSubmission, outcome: SubmissionOutcome,
+): Record<string, unknown> {
+  return { status: outcome.status, ...summary(deadline, file, prepared), messages: [...outcome.messages], reason: outcome.reason };
 }

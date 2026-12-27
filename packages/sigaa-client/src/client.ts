@@ -128,6 +128,14 @@ export interface SubmissionOutcome {
   readonly reason: string | null;
 }
 
+function unknownOutcome(reason: string): SubmissionOutcome {
+  return { status: STATUS_UNKNOWN, messages: [], reason };
+}
+
+function errorSummary(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
 /** The event page's detail rows, or null when only the upload form is recognizable. */
 function taskDetails(html: string): Record<string, string> | null {
   try {
@@ -616,13 +624,16 @@ export class SigaaClient {
     try {
       answer = await this.session.postUpload(prepared.url, prepared.upload);
     } catch (error) {
-      const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      return { status: STATUS_UNKNOWN, messages: [], reason: `no answer from SIGAA after the upload was sent (${detail})` };
+      return unknownOutcome(`no answer from SIGAA after the upload was sent (${errorSummary(error)})`);
     }
-    if (answer.loggedOut) return { status: STATUS_UNKNOWN, messages: [], reason: "SIGAA answered the upload with its login page" };
-    const parsed = parseSubmissionAnswer(answer.text);
-    const reason = parsed.status === STATUS_SUBMITTED ? null : "SIGAA's answer did not carry its success message";
-    return { ...parsed, reason };
+    if (answer.loggedOut) return unknownOutcome("SIGAA answered the upload with its login page");
+    try {
+      const parsed = parseSubmissionAnswer(answer.text);
+      const reason = parsed.status === STATUS_SUBMITTED ? null : "SIGAA's answer did not carry its success message";
+      return { ...parsed, reason };
+    } catch (error) {
+      return unknownOutcome(`SIGAA's answer could not be read (${errorSummary(error)})`);
+    }
   }
 
   /** Assignments posted as Tópicos de Aula on the Principal page. */

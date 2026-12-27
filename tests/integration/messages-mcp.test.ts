@@ -59,7 +59,7 @@ test("the TS-only tools follow the reference's list, local and hosted; parity ru
     const env = liveEnv("typescript", box);
     const names = async (extra: Record<string, string>, full: boolean) =>
       (await listTools({ ...env, ...extra }, { full })).map(tool => tool.name);
-    assert.deepEqual(await names({}, true), [...TOOL_ORDER, LIST, GET]);
+    assert.deepEqual(await names({}, true), [...TOOL_ORDER, LIST, GET, "sigaa_submit_tarefa"]);
     assert.deepEqual((await names({ SIGAA_MODE: "hosted" }, true)).slice(-2), [LIST, GET]);
     assert.deepEqual(await names({}, false), [...TOOL_ORDER]);
     const schemas = await listTools(env, { full: true });
