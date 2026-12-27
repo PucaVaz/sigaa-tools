@@ -19,6 +19,7 @@ import {
 import type { InstitutionProfile, Navigator } from "../institutions/base.js";
 import { compareCodePoints, pyRepr, ValueError } from "../python.js";
 import { encodeText, UnicodeEncodeError } from "./charset.js";
+import type { MultipartBody } from "./multipart.js";
 import {
   DEFAULT_TIMEOUT_SECONDS,
   FORM_CONTENT_TYPE,
@@ -53,10 +54,10 @@ export function extractViewstate(html: string, fallback = DEFAULT_VIEWSTATE): st
   return match ? match[1] : fallback;
 }
 
-/** URL-encode a form in `charset`, refusing text it cannot represent. */
-export function encodeForm(data: FormData, charset: string): Buffer {
+/** Run an encoding in `charset`; text it cannot represent becomes a ValueError naming the characters. */
+export function refusingUnstorableText<T>(charset: string, encode: () => T): T {
   try {
-    return Buffer.from(urlencodeForm(data, text => encodeText(text, charset)), "ascii");
+    return encode();
   } catch (error) {
     if (!(error instanceof UnicodeEncodeError)) throw error;
     const unsupported = [...new Set(error.unencodable)].sort(compareCodePoints);
@@ -64,6 +65,11 @@ export function encodeForm(data: FormData, charset: string): Buffer {
       `text contains characters SIGAA cannot store (${charset}): ` + unsupported.map(pyRepr).join(" "),
     );
   }
+}
+
+/** URL-encode a form in `charset`, refusing text it cannot represent. */
+export function encodeForm(data: FormData, charset: string): Buffer {
+  return refusingUnstorableText(charset, () => Buffer.from(urlencodeForm(data, text => encodeText(text, charset)), "ascii"));
 }
 
 export class AuthError extends SigaaError {
@@ -102,6 +108,13 @@ export interface Page {
 interface Body {
   readonly data?: FormData;
   readonly content?: Buffer;
+  /** Content-Type of `content`; a urlencoded form when omitted. */
+  readonly contentType?: string;
+}
+
+/** What SIGAA answered an upload with, and whether that answer is the login page. */
+export interface UploadAnswer extends Page {
+  readonly loggedOut: boolean;
 }
 
 /** Stateful SIGAA session. Construct with credentials, then `login()`. */
@@ -288,6 +301,21 @@ export class Session {
     return downloadOf(response);
   }
 
+  /**
+   * POST a file upload exactly once (TS-only).
+   *
+   * An upload changes account state, so unlike every other request it is
+   * neither resent after a lost response nor replayed after a re-login: an
+   * answer that looks logged out is returned as such, and every failure after
+   * the request may have left propagates. Only a connection that was never
+   * established is retried, by the HTTP client, because nothing was sent.
+   */
+  async postUpload(url: string, upload: MultipartBody): Promise<UploadAnswer> {
+    if (!this.authenticated) await this.login();
+    const response = await this.send("POST", url, { content: upload.body, contentType: upload.contentType });
+    return { text: response.text, url: response.url, loggedOut: this.looksLoggedOut(response) };
+  }
+
   close(): void {
     this.client.close();
   }
@@ -321,7 +349,7 @@ export class Session {
   private async send(method: string, url: string, body: Body): Promise<HttpResponse> {
     const response = body.content === undefined
       ? await this.client.request(method, url, { data: body.data })
-      : await this.client.request(method, url, { content: body.content, headers: { "Content-Type": FORM_CONTENT_TYPE } });
+      : await this.client.request(method, url, { content: body.content, headers: { "Content-Type": body.contentType ?? FORM_CONTENT_TYPE } });
     return response.raiseForStatus();
   }
 
