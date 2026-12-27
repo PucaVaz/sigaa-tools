@@ -272,6 +272,58 @@ test("missing credentials fail the run at the auth stage and are logged", withSt
   assert.deepEqual(last, { new_count: 0, ok: false, detail: failure.message });
 }));
 
+// --- a given client (a hosted tenant's session-cookie client) ---------------
+
+/** Settings whose credentials must never be read: the client is given. */
+function settingsWithoutCredentials(dbPath: string) {
+  return fakeSettings(dbPath, { credentials: new Error("a given client must not read the server's credentials") });
+}
+
+test("a given client syncs every class in its one session and is closed", withStore(async store => {
+  const sigaa = new ParallelSigaa();
+  const given = sigaa.factory();
+  let closed = 0;
+  given.close = () => { closed++; };
+
+  const result = await sync(settingsWithoutCredentials(store.path), false, { client: given, clientFactory: () => {
+    throw new Error("a given client must not open another session");
+  } });
+
+  assert.ok(result.ok, result.error ?? "");
+  assert.deepEqual(sigaa.enteredBySession(), [CODES]);
+  assert.equal(closed, 1);
+  assert.equal(store.read(repo => repo.getNews()).length, CODES.length);
+}));
+
+test("a given client that fails is still closed and the failure is staged", withStore(async store => {
+  const sigaa = new ParallelSigaa();
+  const given = sigaa.factory();
+  let closed = 0;
+  given.close = () => { closed++; };
+  given.getStudent = async () => { throw new LoginRejectedError("SIGAA session expired; sign in again"); };
+
+  const result = await sync(settingsWithoutCredentials(store.path), false, { client: given });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error_stage, STAGE_AUTH);
+  assert.equal(result.error, "SIGAA session expired; sign in again");
+  assert.equal(closed, 1);
+}));
+
+test("a given client is closed when the store cannot be opened", async () => {
+  const store = new TempStore();
+  const given = new ParallelSigaa().factory();
+  let closed = 0;
+  given.close = () => { closed++; };
+  try {
+    // A directory where the database file should be.
+    await assert.rejects(sync(settingsWithoutCredentials(store.dir), false, { client: given }));
+    assert.equal(closed, 1);
+  } finally {
+    store.dispose();
+  }
+});
+
 // --- capability gating (tests/test_sync_capabilities.py) --------------------
 
 const SKIPPED = ["grades", "plan", "activity_topics", "task_list", "attendance", "participants"];
