@@ -19,7 +19,6 @@ import {
   selectionToDict,
 } from "../../core/src/features/extensao.js";
 import { HOSTED_MODE } from "../../credentials/src/settings.js";
-import type { Settings } from "../../credentials/src/settings.js";
 import type { SigaaClient } from "../../sigaa-client/src/client.js";
 import {
   ATESTADO_MATRICULA,
@@ -38,6 +37,13 @@ import { findClassmates, searchToDict } from "../../sigaa-client/src/services/cl
 import { publicProcessSearchToDict, publicProcessToDict, SipacProcessNotFound } from "../../sigaa-client/src/sipac.js";
 import type { ClosableRepository, McpContext } from "./context.js";
 import { messageToolSpecs } from "./messages-tools.js";
+import {
+  openStudentRepository,
+  refuseServerDiskForTenant,
+  studentInstitution,
+  studentLogin,
+  type StudentLogin,
+} from "./student.js";
 import { storeToolSpecs } from "./store-tools.js";
 import { TS_ONLY_TOOL_ORDER } from "./ts-only-tools.js";
 import {
@@ -142,32 +148,18 @@ function validateRequestedFilename(requested: string): void {
   }
 }
 
-interface Credentials {
-  settings: Settings;
-  username: string;
-  password: string;
-}
-
-function credentials(context: McpContext): Credentials | null {
-  const settings = context.settings();
-  const password = settings.resolvePassword();
-  if (!settings.username || !password) return null;
-  return { settings, username: settings.username, password };
-}
-
-export function requireCredentials(context: McpContext): Credentials {
-  const found = credentials(context);
+export function requireCredentials(context: McpContext): StudentLogin {
+  const found = studentLogin(context);
   if (found === null) throw new ToolError("no credentials available");
   return found;
 }
 
 export async function withClient<T>(
-  context: McpContext,
-  found: Credentials,
+  found: StudentLogin,
   use: (client: SigaaClient) => Promise<T>,
   timeout?: number,
 ): Promise<T> {
-  const client = context.createClient(found.username, found.password, { institution: found.settings.institution, timeout });
+  const client = found.open({ timeout });
   try {
     return await use(client);
   } finally {
@@ -281,17 +273,17 @@ export class DocumentResources {
 
 /** Resolve a class code to [authenticated client, live Turma] or an error message. */
 async function liveTurma(context: McpContext, classCode: string): Promise<{ client: SigaaClient; turma: Turma } | { error: string }> {
-  const found = credentials(context);
+  const found = studentLogin(context);
   if (found === null) return { error: "no credentials available" };
   let idTurma: string;
-  const repo = context.openRepository();
+  const repo = openStudentRepository(context);
   try {
     const stored = repo.getTurma(classCode);
     idTurma = stored ? stored.id_turma : classCode;
   } finally {
     repo.close();
   }
-  const client = context.createClient(found.username, found.password, { institution: found.settings.institution });
+  const client = found.open();
   let turma;
   try {
     turma = (await client.listTurmas()).find(candidate => candidate.id_turma === idTurma || candidate.code === classCode);
@@ -333,14 +325,11 @@ function liveTool(
   return {
     name, description, params, output,
     run: async args => {
-      if (capability !== null) requireCapability(context.institution(), capability);
+      if (HOSTED_HIDDEN_TOOLS.has(name)) refuseServerDiskForTenant(name);
+      if (capability !== null) requireCapability(studentInstitution(context), capability);
       return run(args);
     },
   };
-}
-
-function openRepository(context: McpContext): ClosableRepository {
-  return context.openRepository();
 }
 
 export function liveToolSpecs(context: McpContext, documents: DocumentResources): Map<string, ToolSpec> {
@@ -353,7 +342,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
     if (existsSync(target) || isSymlink(target)) throw new ToolError(`download already exists: ${filename}`);
     const found = requireCredentials(context);
     const document = await guarded("download failed",
-      () => withClient(context, found, client => client.downloadAcademicDocument(kind)), liveOrDocumentError);
+      () => withClient(found, client => client.downloadAcademicDocument(kind)), liveOrDocumentError);
     mkdirSync(downloadDir, { recursive: true });
     let written: string;
     try {
@@ -373,7 +362,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
       resource_uri: resourceUri,
       resource_mime_type: resourceMediaType,
     };
-    const title = getInstitution(found.settings.institution).profile.menuLabels[documentSpec(document.kind).menu_label] as string;
+    const title = getInstitution(found.institution).profile.menuLabels[documentSpec(document.kind).menu_label] as string;
     return {
       content: [
         { type: "text", text: `Downloaded ${filename} (${size} bytes). Open the attached MCP resource to view or save it.` },
@@ -399,7 +388,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
         const materialId = args.material_id as string;
         const filename = args.filename as string | null;
         if (filename !== null) validateRequestedFilename(filename);
-        const repo = openRepository(context);
+        const repo = openStudentRepository(context);
         let material;
         try {
           material = repo.getMaterials().find(candidate => candidate.id === materialId);
@@ -408,11 +397,11 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
         }
         if (material === undefined) return stringResult(`material id ${materialId} not found in store; run sigaa_sync first`);
         if (material.kind !== "file") return stringResult(`material ${materialId} is an external link: ${material.url}`);
-        const found = credentials(context);
+        const found = studentLogin(context);
         if (found === null) return stringResult("no credentials available");
         let downloaded: [Buffer, string] | null;
         try {
-          downloaded = await withClient(context, found, async client => {
+          downloaded = await withClient(found, async client => {
             const turma = (await client.listTurmas()).find(candidate => candidate.id_turma === material.id_turma);
             if (turma === undefined) return null;
             return client.downloadMaterial(turma, materialId);
@@ -432,7 +421,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
         const found = requireCredentials(context);
         let cra: string;
         try {
-          cra = await withClient(context, found, client => client.getCra());
+          cra = await withClient(found, client => client.getCra());
         } catch (error) {
           if (error instanceof CraUnavailableError) return dictResult({ value: null, source: "unavailable" });
           if (!liveOrDocumentError(error)) throw error;
@@ -451,7 +440,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
       "none", async args => {
         const found = requireCredentials(context);
         return dictResult(await guarded("curriculum lookup failed", async () => {
-          const curriculum = await withClient(context, found, client =>
+          const curriculum = await withClient(found, client =>
             client.getCurriculumStatus({ includeCra: Boolean(args.include_cra) }));
           return curriculumWithFloats(curriculumToDict(curriculum, {
             status: args.status as ComponentView,
@@ -467,7 +456,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
       Capability.EXTENSAO, [], "none", async () => {
         const found = requireCredentials(context);
         const participations = await guarded("extension lookup failed",
-          () => withClient(context, found, client => client.listExtensionParticipations()));
+          () => withClient(found, client => client.listExtensionParticipations()));
         return dictResult(participationsToDict(participations) as unknown as Record<string, unknown>);
       }),
 
@@ -569,7 +558,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
       Capability.CLASSMATES, [text("name")], "none", async args => {
         const found = requireCredentials(context);
         const search = await guarded("classmate lookup failed",
-          () => withClient(context, found, client => findClassmates(client, args.name as string)));
+          () => withClient(found, client => findClassmates(client, args.name as string)));
         return dictResult(searchToDict(search) as unknown as Record<string, unknown>);
       }),
 
@@ -577,16 +566,16 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
       "Get a task/assignment's full details (Descrição, Período, ...) by its deadline id.\n    Served from cache; fetched live if missing. Run sigaa_sync first to learn ids.",
       Capability.TASKS, [text("deadline_id")], "none", async args => {
         const deadlineId = args.deadline_id as string;
-        const repo = openRepository(context);
+        const repo = openStudentRepository(context);
         try {
           const item = repo.getDeadlines().find(candidate => candidate.id === deadlineId);
           if (item === undefined) return dictResult({ error: `deadline id ${deadlineId} not found in store; run sigaa_sync first` });
           if (item.body) return dictResult({ id: item.id, title: item.title, fields: JSON.parse(item.body) });
-          const found = credentials(context);
+          const found = studentLogin(context);
           if (found === null) return dictResult({ error: "body not cached and no credentials available to fetch it" });
           let fields: Record<string, string> | null;
           try {
-            fields = await withClient(context, found, client => client.getTarefaBody(deadlineId));
+            fields = await withClient(found, client => client.getTarefaBody(deadlineId));
           } catch (error) {
             if (error instanceof UnrecognizedPageError) {
               // An avaliação or enquete page has no detail form; that is expected.
@@ -609,7 +598,7 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
         const deadlineId = args.deadline_id as string;
         const filename = args.filename as string | null;
         if (filename !== null) validateRequestedFilename(filename);
-        const repo = openRepository(context);
+        const repo = openStudentRepository(context);
         let item;
         try {
           item = repo.getDeadlines().find(candidate => candidate.id === deadlineId);
@@ -617,11 +606,11 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
           repo.close();
         }
         if (item === undefined) return stringResult(`deadline id ${deadlineId} not found in store; run sigaa_sync first`);
-        const found = credentials(context);
+        const found = studentLogin(context);
         if (found === null) return stringResult("no credentials available");
         let result: [Buffer, string] | null;
         try {
-          result = await withClient(context, found, client => client.downloadTarefaAttachment(deadlineId));
+          result = await withClient(found, client => client.downloadTarefaAttachment(deadlineId));
         } catch (error) {
           if (!isLiveError(error)) throw error;
           return stringResult(`download failed: ${message(error)}`);
@@ -647,10 +636,10 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
     liveTool(context, "sigaa_matricula_open_turmas",
       "Open sections offered for enrollment (matrícula on-line). Networked, read-only.\n\n    Selection/confirmation is intentionally CLI-only ('sigaa matricula --select --confirm')\n    so an agent cannot submit an enrollment request on its own.\n    ",
       Capability.MATRICULA, [], "list", async () => {
-        const found = credentials(context);
+        const found = studentLogin(context);
         if (found === null) return listResult([{ error: "no credentials available" }]);
         try {
-          return listResult(await withClient(context, found, client => client.listOpenTurmas()));
+          return listResult(await withClient(found, client => client.listOpenTurmas()));
         } catch (error) {
           if (!isLiveError(error)) throw error;
           return listResult([{ error: `matrícula lookup failed: ${message(error)}` }]);
@@ -661,9 +650,9 @@ export function liveToolSpecs(context: McpContext, documents: DocumentResources)
 }
 
 async function withExtensionSelectionClient<T>(context: McpContext, use: (client: SigaaClient) => Promise<T>): Promise<T> {
-  requireCapability(context.institution(), Capability.EXTENSION_SELECTION);
+  requireCapability(studentInstitution(context), Capability.EXTENSION_SELECTION);
   const found = requireCredentials(context);
-  return withClient(context, found, use, OPPORTUNITY_SEARCH_TIMEOUT_SECONDS);
+  return withClient(found, use, OPPORTUNITY_SEARCH_TIMEOUT_SECONDS);
 }
 
 class ResourceReadError extends Error {
