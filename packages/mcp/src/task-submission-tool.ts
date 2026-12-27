@@ -22,6 +22,7 @@ import {
 } from "../../sigaa-client/src/services/task-submission.js";
 import type { McpContext } from "./context.js";
 import { guarded, requireCredentials, text, withClient } from "./live-tools.js";
+import { openStudentRepository, refuseServerDiskForTenant, studentInstitution } from "./student.js";
 import { dictResult } from "./tool-registry.js";
 import type { ToolSpec } from "./tool-registry.js";
 
@@ -68,7 +69,8 @@ export function taskSubmissionToolSpecs(context: McpContext): Map<string, ToolSp
     ],
     output: "none",
     run: async args => {
-      requireCapability(context.institution(), Capability.TASKS);
+      refuseServerDiskForTenant(SUBMIT_TAREFA_TOOL);
+      requireCapability(studentInstitution(context), Capability.TASKS);
       const deadlineId = args.deadline_id as string;
       const confirm = Boolean(args.confirm);
       const settings = context.settings();
@@ -76,7 +78,7 @@ export function taskSubmissionToolSpecs(context: McpContext): Map<string, ToolSp
       const file = readSubmissionFile(args.file_path as string, { home: homedir(), protectedPaths: [settings.dbPath] });
       if (confirm) requireConfirmation(deadline.id, file, args[TOKEN_PARAM] as string | null, TOKEN_PARAM);
       const found = requireCredentials(context);
-      const result = await withClient(context, found, async client => {
+      const result = await withClient(found, async client => {
         const prepared = await guarded(BEFORE_UPLOAD_PREFIX, () => client.prepareTaskSubmission(deadline.id, file));
         if (!confirm) return { ...previewToDict(deadline, file, prepared), next_step: PREVIEW_NEXT_STEP };
         const outcome = await client.sendTaskSubmission(prepared);
@@ -90,7 +92,7 @@ export function taskSubmissionToolSpecs(context: McpContext): Map<string, ToolSp
 }
 
 function storedDeadlines(context: McpContext): StoredDeadline[] {
-  const repo = context.openRepository();
+  const repo = openStudentRepository(context);
   try {
     return repo.getDeadlines();
   } finally {

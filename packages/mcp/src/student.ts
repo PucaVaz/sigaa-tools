@@ -65,7 +65,7 @@ export function tenantSyncClient(context: McpContext): SigaaClient | null {
  */
 export function refuseServerDiskForTenant(toolName: string): void {
   if (currentTenant() !== null) {
-    throw new ToolError(`${toolName} is not available to a hosted tenant: it writes files to the server's disk`);
+    throw new ToolError(`${toolName} is not available to a hosted tenant: it uses files on the server's disk`);
   }
 }
 

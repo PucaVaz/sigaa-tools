@@ -432,15 +432,22 @@ test("an expired tenant session fails as an auth error that does not show the co
   });
 });
 
-test("tools that write to the server's disk refuse a tenant, even in local mode", async () => {
+// Valid arguments, so the call reaches the tenant guard instead of failing validation.
+function diskToolArguments(name: string): Record<string, unknown> {
+  if (name.endsWith("material")) return { material_id: "1" };
+  if (name.endsWith("anexo")) return { deadline_id: "1" };
+  if (name === "sigaa_submit_tarefa") return { deadline_id: "1", file_path: "/nonexistent/entrega.pdf" };
+  return {};
+}
+
+test("tools that use the server's disk refuse a tenant, even in local mode", async () => {
   const box = new Sandbox();
   try {
     const tenant = box.tenant("um");
     const client = await connect(hostedContext());
     try {
       for (const name of HOSTED_HIDDEN_TOOLS) {
-        const outcome = await runAsTenant(tenant, () => call(client, name, name.endsWith("material")
-          ? { material_id: "1" } : name.endsWith("anexo") ? { deadline_id: "1" } : {}));
+        const outcome = await runAsTenant(tenant, () => call(client, name, diskToolArguments(name)));
         assert.equal(outcome.isError, true, name);
         assert.match(texts(outcome)[0], /not available to a hosted tenant/);
       }
