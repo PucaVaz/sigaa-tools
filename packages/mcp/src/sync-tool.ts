@@ -1,6 +1,7 @@
 import { Capability, requireCapability } from "../../core/src/domain/capabilities.js";
-import { sync, type SyncResult, type SyncSettings } from "../../sigaa-client/src/services/sync.js";
+import { sync, type SyncDependencies, type SyncResult, type SyncSettings } from "../../sigaa-client/src/services/sync.js";
 import type { McpContext } from "./context.js";
+import { openStudentRepository, studentInstitution, studentSyncSettings, tenantSyncClient } from "./student.js";
 import { attendanceUpdate, gradeUpdate } from "./store-tools.js";
 import { dictResult, type ToolSpec } from "./tool-registry.js";
 
@@ -8,7 +9,7 @@ import { dictResult, type ToolSpec } from "./tool-registry.js";
 // returned dict (ok/error); only a refused capability or unusable settings
 // come back as a tool error.
 
-export type SyncRunner = (settings: SyncSettings, fetchBodies: boolean) => Promise<SyncResult>;
+export type SyncRunner = (settings: SyncSettings, fetchBodies: boolean, dependencies?: SyncDependencies) => Promise<SyncResult>;
 
 export const SYNC_TOOL_NAME = "sigaa_sync";
 
@@ -19,16 +20,20 @@ export function syncToolSpec(context: McpContext, runSync: SyncRunner = sync): T
     params: [{ name: "fetch_bodies", type: "boolean", default: false }],
     output: "none",
     run: async args => {
-      requireCapability(context.institution(), Capability.PORTAL);
+      requireCapability(studentInstitution(context), Capability.PORTAL);
       // A fresh Settings per call, as the reference builds `Settings()` each time.
-      const result = await runSync(context.settings(), Boolean(args.fetch_bodies));
+      const settings = studentSyncSettings(context);
+      const fetchBodies = Boolean(args.fetch_bodies);
+      // A tenant syncs on its own session-cookie client, which the sync closes.
+      const client = tenantSyncClient(context);
+      const result = client === null ? await runSync(settings, fetchBodies) : await runSync(settings, fetchBodies, { client });
       return dictResult(syncPayload(context, result));
     },
   };
 }
 
 function syncPayload(context: McpContext, result: SyncResult): Record<string, unknown> {
-  const repo = context.openRepository();
+  const repo = openStudentRepository(context);
   try {
     return {
       ok: result.ok,

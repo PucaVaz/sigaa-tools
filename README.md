@@ -189,6 +189,48 @@ A hosted deployment must also set `SIGAA_DB` and `SIGAA_DOWNLOAD_DIR` per
 tenant. Restoring the three academic-document tools in hosted mode depends on
 that isolation existing first.
 
+### Embedding: one server, many students
+
+A server that serves several students from one process can register the same
+tools and run each call for one student, without ever holding a password.
+This is a library API, not a CLI or MCP feature; the HTTP server and its auth
+are up to the embedder.
+
+```ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { SigaaClient } from "sigaa-tools/dist/packages/sigaa-client/src/client.js";
+import { registerSigaaTools } from "sigaa-tools/dist/packages/mcp/src/live-tools.js";
+import { nodeMcpContext } from "sigaa-tools/dist/packages/mcp/src/node-context.js";
+import { runAsTenant, Tenant } from "sigaa-tools/dist/packages/mcp/src/tenancy.js";
+
+// Once, when the student signs in: log in and keep only the session cookie.
+const login = new SigaaClient(username, password, { institution: "ufpb" });
+const sessionCookie = await login.exportSessionCookie(); // a live credential: store it encrypted
+login.close();
+
+const server = new McpServer({ name: "sigaa", version: "1" });
+registerSigaaTools(server, nodeMcpContext(process.env, process.platform), "hosted");
+
+// Per request, where the caller's identity is known:
+const tenant = new Tenant({ username, institution: "ufpb", dbPath: `/srv/sigaa/${id}.db`, sessionCookie });
+await runAsTenant(tenant, () => transport.handleRequest(req, res));
+```
+
+- `exportSessionCookie()` returns the cookies SIGAA itself receives
+  (`JSESSIONID` and `sigscookie` at UFPB), one per name; cookies of other hosts
+  are left out. Export again after use: SIGAA may rotate a cookie mid-session.
+- `SigaaClient.fromSessionCookie(username, cookieHeader, { institution })`
+  never holds or asks for a password. When SIGAA expires the session, every
+  call fails with `LoginRejectedError` ("SIGAA session expired; sign in
+  again"), and the student has to sign in again.
+- Inside `runAsTenant`, every tool reads and writes the tenant's own store
+  (`sigaa_sync` included) and calls SIGAA on the tenant's cookie; the server's
+  keyring, environment and `SIGAA_DB` are never read. Outside a scope the
+  server behaves exactly as `sigaa-mcp` does. The five disk-writing tools
+  refuse a tenant even in local mode.
+- The cookie never appears in `String(tenant)`, `JSON.stringify`,
+  `util.inspect`, errors or tool results.
+
 ## Scheduled polling
 
 Run `sigaa init`; it can write the launchd plist on macOS or print the cron

@@ -120,23 +120,60 @@ export function parseCookieHeader(header: string | null | undefined): Record<str
   return Object.fromEntries(cookies);
 }
 
-export async function performLogin(session: Session, profile: InstitutionProfile): Promise<string> {
-  const cookies = parseCookieHeader(session.password);
+/** What a failed replay tells the student to do. */
+interface ReplayAdvice {
+  readonly notASession: (label: string) => string;
+  readonly expired: string;
+}
+
+const IMPORTED_SESSION_ADVICE: ReplayAdvice = {
+  notASession: label => `stored secret for ${label} is not a browser session; sign in `
+    + "to SIGAA in a browser and run `sigaa login` again",
+  expired: "imported SIGAA session expired; run `sigaa login` again",
+};
+
+// A hosted session-cookie client: the student signs in again through the connector.
+const SESSION_COOKIE_ADVICE: ReplayAdvice = {
+  notASession: label => `session cookie for ${label} is not a SIGAA session; sign in again`,
+  expired: "SIGAA session expired; sign in again",
+};
+
+export const SESSION_COOKIE_EXPIRED = SESSION_COOKIE_ADVICE.expired;
+
+export function performLogin(session: Session, profile: InstitutionProfile): Promise<string> {
+  return replayCookies(session, profile, session.password, IMPORTED_SESSION_ADVICE);
+}
+
+/** Replay an exported SIGAA Cookie header (`SigaaClient.fromSessionCookie`). */
+export function replaySessionCookie(session: Session, profile: InstitutionProfile, cookieHeader: string): Promise<string> {
+  return replayCookies(session, profile, cookieHeader, SESSION_COOKIE_ADVICE);
+}
+
+/** Where replayed cookies are stored: the SIGAA host, every path. */
+export const REPLAY_PATH = "/";
+
+export function replayDomain(profile: InstitutionProfile): string {
+  return urlsplit(profile.host).hostname ?? "";
+}
+
+async function replayCookies(
+  session: Session,
+  profile: InstitutionProfile,
+  cookieHeader: string | null,
+  advice: ReplayAdvice,
+): Promise<string> {
+  const cookies = parseCookieHeader(cookieHeader);
   if (![...profile.sessionCookieNames].every(name => Object.hasOwn(cookies, name))) {
-    throw new MissingCredentialsError(
-      `stored secret for ${profile.label} is not a browser session; sign in `
-        + "to SIGAA in a browser and run `sigaa login` again",
-    );
+    throw new MissingCredentialsError(advice.notASession(profile.label));
   }
-  const client = session.client;
-  const domain = urlsplit(profile.host).hostname ?? "";
-  for (const [name, value] of Object.entries(cookies)) client.cookies.set(name, value, { domain, path: "/" });
-  const response = (await client.get(profile.portalEntryUrl, { followRedirects: true })).raiseForStatus();
+  const domain = replayDomain(profile);
+  for (const [name, value] of Object.entries(cookies)) session.client.cookies.set(name, value, { domain, path: REPLAY_PATH });
+  const response = (await session.client.get(profile.portalEntryUrl, { followRedirects: true })).raiseForStatus();
   if (session.navigator.portalReached(response.text, response.url)) return response.text;
   // The navigator knows its fork's own "session expired" pages, which need not
   // carry a login form (UFG's is an empty expirada.jsp).
   if (hasLoginForm(response.text) || session.navigator.looksLoggedOut(response.text, response.url)) {
-    throw new LoginRejectedError("imported SIGAA session expired; run `sigaa login` again");
+    throw new LoginRejectedError(advice.expired);
   }
   throw new LoginRejectedError("imported session did not reach the authenticated student portal");
 }

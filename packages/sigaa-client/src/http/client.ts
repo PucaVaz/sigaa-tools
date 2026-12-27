@@ -138,9 +138,19 @@ function defaultCookiePath(path: string): string {
   return directory || "/";
 }
 
+/** One stored cookie, as `CookieJar.entries()` lists it. */
+export interface CookieEntry {
+  readonly name: string;
+  readonly value: string;
+  readonly domain: string;
+  readonly path: string;
+}
+
 /** A cookie jar matched by domain and path, sent longest path first. */
 export class CookieJar {
-  private readonly cookies: StoredCookie[] = [];
+  // A true private field: the values are live session credentials and must
+  // not show up when a client is inspected or logged.
+  readonly #cookies: StoredCookie[] = [];
 
   /** `httpx.Cookies.set(name, value, domain=..., path=...)`. */
   set(name: string, value: string, options: { domain?: string; path?: string } = {}): void {
@@ -148,27 +158,40 @@ export class CookieJar {
   }
 
   get(name: string): string | undefined {
-    return this.cookies.find(cookie => cookie.name === name)?.value;
+    return this.#cookies.find(cookie => cookie.name === name)?.value;
   }
 
   get size(): number {
-    return this.cookies.length;
+    return this.#cookies.length;
   }
 
   clear(): void {
-    this.cookies.length = 0;
+    this.#cookies.length = 0;
+  }
+
+  /** Every stored cookie, in storage order. */
+  entries(): CookieEntry[] {
+    return this.#cookies.map(({ name, value, domain, path }) => ({ name, value, domain, path }));
+  }
+
+  /** Remove the cookie stored under exactly this name, domain and path. */
+  delete(name: string, options: { domain: string; path: string }): void {
+    const index = this.#cookies.findIndex(
+      cookie => cookie.name === name && cookie.domain === options.domain && cookie.path === options.path,
+    );
+    if (index !== -1) this.#cookies.splice(index, 1);
   }
 
   private store(cookie: StoredCookie): void {
-    const index = this.cookies.findIndex(
+    const index = this.#cookies.findIndex(
       existing => existing.name === cookie.name && existing.domain === cookie.domain && existing.path === cookie.path,
     );
     const expired = cookie.expires !== null && cookie.expires <= Date.now();
     if (index !== -1) {
-      if (expired) this.cookies.splice(index, 1);
-      else this.cookies[index] = cookie;
+      if (expired) this.#cookies.splice(index, 1);
+      else this.#cookies[index] = cookie;
     } else if (!expired) {
-      this.cookies.push(cookie);
+      this.#cookies.push(cookie);
     }
   }
 
@@ -180,18 +203,24 @@ export class CookieJar {
     }
   }
 
-  /** The Cookie header for a request, or undefined when no cookie applies. */
-  header(url: URL): string | undefined {
+  /** The cookies a request to `url` carries, in the order they are sent. */
+  matching(url: URL): CookieEntry[] {
     const host = url.hostname.toLowerCase();
     const now = Date.now();
-    const matching = this.cookies.filter(cookie =>
+    const matching = this.#cookies.filter(cookie =>
       (cookie.domain === "" || domainMatches(host, cookie.domain))
       && pathMatches(url.pathname, cookie.path)
       && (!cookie.secure || url.protocol === "https:")
       && (cookie.expires === null || cookie.expires > now));
-    if (matching.length === 0) return undefined;
     // Array.prototype.sort is stable, so equal paths keep insertion order.
     matching.sort((a, b) => b.path.length - a.path.length);
+    return matching.map(({ name, value, domain, path }) => ({ name, value, domain, path }));
+  }
+
+  /** The Cookie header for a request, or undefined when no cookie applies. */
+  header(url: URL): string | undefined {
+    const matching = this.matching(url);
+    if (matching.length === 0) return undefined;
     return matching.map(cookie => `${cookie.name}=${cookie.value}`).join("; ");
   }
 }

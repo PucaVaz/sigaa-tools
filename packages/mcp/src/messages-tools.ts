@@ -7,6 +7,7 @@
 import { requireMailbox } from "../../sigaa-client/src/institutions/mailbox.js";
 import type { McpContext } from "./context.js";
 import { guarded, requireCredentials, text, withClient } from "./live-tools.js";
+import { studentInstitution } from "./student.js";
 import { dictResult, listResult } from "./tool-registry.js";
 import type { ToolSpec } from "./tool-registry.js";
 
@@ -24,9 +25,9 @@ export function messageToolSpecs(context: McpContext): Map<string, ToolSpec> {
       params: [{ name: "unread_only", type: "boolean", default: false }],
       output: "list",
       run: async args => {
-        requireMailbox(context.institution());
+        requireMailbox(studentInstitution(context));
         const found = requireCredentials(context);
-        const inbox = await guarded(FAILURE_PREFIX, () => withClient(context, found, client => client.listMessages()));
+        const inbox = await guarded(FAILURE_PREFIX, () => withClient(found, client => client.listMessages()));
         return listResult(args.unread_only ? inbox.filter(message => message.unread) : inbox);
       },
     },
@@ -38,10 +39,10 @@ export function messageToolSpecs(context: McpContext): Map<string, ToolSpec> {
       params: [text("message_id")],
       output: "none",
       run: async args => {
-        requireMailbox(context.institution());
+        requireMailbox(studentInstitution(context));
         const found = requireCredentials(context);
         const message = await guarded(FAILURE_PREFIX,
-          () => withClient(context, found, client => client.getMessage(args.message_id as string)));
+          () => withClient(found, client => client.getMessage(args.message_id as string)));
         return dictResult({ ...message });
       },
     },

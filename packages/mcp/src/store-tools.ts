@@ -6,6 +6,7 @@ import { buildCalendar } from "../../core/src/features/ics.js";
 import { collectWhatsNew, markWhatsNewSeen, resolveClassId, whatsNewTotal } from "../../core/src/features/store-queries.js";
 import type { ClosableRepository, McpContext } from "./context.js";
 import { isLiveError } from "../../sigaa-client/src/live-errors.js";
+import { openStudentRepository, studentInstitution, studentLogin, studentSyncSettings } from "./student.js";
 import { dictResult, listResult, stringResult } from "./tool-registry.js";
 import type { ToolArgs, ToolOutput, ToolParam, ToolResult, ToolSpec } from "./tool-registry.js";
 
@@ -31,8 +32,8 @@ function storeTool(
   return {
     name, description, params, output,
     run: async args => {
-      requireCapability(context.institution(), capability);
-      const repo = context.openRepository();
+      requireCapability(studentInstitution(context), capability);
+      const repo = openStudentRepository(context);
       try {
         return await handler(repo, args);
       } finally {
@@ -48,11 +49,10 @@ function text(value: unknown): string | null {
 
 /** Fetch an uncached news body live and cache it, as the reference does. */
 async function liveNewsBody(context: McpContext, repo: Repository, newsId: string, idTurma: string): Promise<string> {
-  const settings = context.settings();
-  const password = settings.resolvePassword();
-  if (!settings.username || !password) return "body not cached and no credentials available to fetch it";
+  const login = studentLogin(context);
+  if (login === null) return "body not cached and no credentials available to fetch it";
   let body: string;
-  const client = context.createClient(settings.username, password, { institution: settings.institution });
+  const client = login.open();
   try {
     const turma = (await client.listTurmas()).find(candidate => candidate.id_turma === idTurma);
     if (turma === undefined) return "could not locate the class to fetch this news body";
@@ -148,7 +148,7 @@ export function storeToolSpecs(context: McpContext): Map<string, ToolSpec> {
 
     storeTool(context, "sigaa_export_ics", "Return an iCalendar (.ics) feed of classes + deadlines from the store.",
       Capability.CALENDAR, [], "string", repo =>
-        stringResult(buildCalendar(repo.getTurmas(), repo.getDeadlines(), { institution: context.settings().institution, today: context.today() }))),
+        stringResult(buildCalendar(repo.getTurmas(), repo.getDeadlines(), { institution: studentSyncSettings(context).institution, today: context.today() }))),
 
     storeTool(context, "sigaa_whats_new", "Everything unseen since last check: news, materials, deadlines, and posted\n    grade changes. Pass mark_seen=true to clear them after reading.",
       Capability.PORTAL, [flag("mark_seen")], "none", (repo, { mark_seen }) => {

@@ -8,7 +8,14 @@
  *
  * Mirrors sigaa/http.py.
  */
-import { SigaaError, STAGE_AUTH, type ErrorStage } from "../../../core/src/domain/errors.js";
+import { LoginRejectedError, SigaaError, STAGE_AUTH, type ErrorStage } from "../../../core/src/domain/errors.js";
+import {
+  parseCookieHeader,
+  REPLAY_PATH,
+  replayDomain,
+  replaySessionCookie,
+  SESSION_COOKIE_EXPIRED,
+} from "../institutions/auth-session.js";
 import type { InstitutionProfile, Navigator } from "../institutions/base.js";
 import { compareCodePoints, pyRepr, ValueError } from "../python.js";
 import { encodeText, UnicodeEncodeError } from "./charset.js";
@@ -78,6 +85,12 @@ export interface SessionOptions {
   readonly timeout?: HttpTimeout;
   readonly userAgent?: string;
   readonly sleep?: Sleep;
+  /**
+   * An exported SIGAA Cookie header to run on instead of a password. Such a
+   * session replays it once and never logs in: when SIGAA expires it, every
+   * request fails with `LoginRejectedError`.
+   */
+  readonly sessionCookie?: string;
 }
 
 /** A page's HTML and the URL it was finally served from. */
@@ -100,13 +113,20 @@ export class Session {
   authenticated = false;
   readonly #username: string | null;
   readonly #password: string | null;
+  readonly #sessionCookie: string | null;
+  // Set once the session cookie reached the portal; any later login means SIGAA dropped it.
+  #replayed = false;
   private readonly sleep: Sleep;
 
   constructor(username: string | null, password: string | null, options: SessionOptions) {
+    if (options.sessionCookie !== undefined && password !== null) {
+      throw new ValueError("a session-cookie session holds no password");
+    }
     this.profile = options.profile;
     this.navigator = options.navigator;
     this.#username = username;
     this.#password = password;
+    this.#sessionCookie = options.sessionCookie ?? null;
     this.sleep = options.sleep ?? realSleep;
     this.client = options.client ?? new HttpClient({
       userAgent: options.userAgent ?? USER_AGENT,
@@ -117,6 +137,12 @@ export class Session {
     });
     // Every request and redirect hop passes the institution's URL guard first.
     this.client.requestHooks.push(url => this.profile.validateUrl(url));
+    if (this.#sessionCookie !== null) this.client.responseHooks.push(response => this.dropReplacedCookies(response));
+  }
+
+  /** Whether this session runs on an exported Cookie header instead of a password. */
+  get cookieOnly(): boolean {
+    return this.#sessionCookie !== null;
   }
 
   /** The stored credentials, for a navigator's login flow only. */
@@ -130,9 +156,60 @@ export class Session {
 
   /** Authenticate and return the rendered portal HTML. */
   async login(): Promise<string> {
-    const portalHtml = await this.navigator.login(this);
+    const portalHtml = this.#sessionCookie === null ? await this.navigator.login(this) : await this.replay(this.#sessionCookie);
     this.authenticated = true;
     return portalHtml;
+  }
+
+  /**
+   * The SIGAA cookies this session holds, as a Cookie header value: those a
+   * request to the student portal carries, one per name (the most specific
+   * path wins, as SIGAA reads it). Cookies of other hosts and paths, such as
+   * the mailbox system's, are left out. A live credential: never log it.
+   */
+  exportCookieHeader(): string {
+    const seen = new Set<string>();
+    const pairs: string[] = [];
+    for (const cookie of this.client.cookies.matching(new URL(this.profile.portalEntryUrl))) {
+      if (seen.has(cookie.name)) continue;
+      seen.add(cookie.name);
+      pairs.push(`${cookie.name}=${cookie.value}`);
+    }
+    return pairs.join("; ");
+  }
+
+  /**
+   * Replay the session cookie, once. A second login means SIGAA bounced a
+   * request of a live session to its login page: the session is gone, and
+   * replaying the header again would only overwrite any cookie SIGAA rotated.
+   */
+  private async replay(sessionCookie: string): Promise<string> {
+    if (this.#replayed) {
+      this.authenticated = false;
+      throw new LoginRejectedError(SESSION_COOKIE_EXPIRED);
+    }
+    const portalHtml = await replaySessionCookie(this, this.profile, sessionCookie);
+    this.#replayed = true;
+    return portalHtml;
+  }
+
+  /**
+   * When SIGAA sets a replayed cookie again on another path, drop the
+   * replayed copy, so requests carry only SIGAA's current value.
+   */
+  private dropReplacedCookies(response: HttpResponse): void {
+    const sessionCookie = this.#sessionCookie;
+    const domain = replayDomain(this.profile);
+    if (sessionCookie === null || new URL(response.url).hostname !== domain) return;
+    const setNames = new Set((response.headers.get("set-cookie") ?? []).map(line => line.split(";")[0].split("=")[0].trim()));
+    if (setNames.size === 0) return;
+    const jar = this.client.cookies;
+    const portalCookies = jar.matching(new URL(this.profile.portalEntryUrl));
+    for (const name of Object.keys(parseCookieHeader(sessionCookie))) {
+      if (!setNames.has(name)) continue;
+      const copies = portalCookies.filter(cookie => cookie.name === name);
+      if (copies.length > 1) jar.delete(name, { domain, path: REPLAY_PATH });
+    }
   }
 
   async get(url: string): Promise<string> {

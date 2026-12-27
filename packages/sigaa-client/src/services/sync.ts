@@ -86,6 +86,12 @@ export interface SyncSettings {
 
 export interface SyncDependencies {
   clientFactory?: ClientFactory;
+  /**
+   * An open client to sync through instead of logging in from the settings'
+   * credentials (a hosted tenant's session-cookie client). It is the run's
+   * only session, and the sync closes it.
+   */
+  client?: SyncClient;
 }
 
 export interface SyncIssue {
@@ -195,13 +201,20 @@ function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
 
 export async function sync(settings: SyncSettings, fetchBodies = false, dependencies: SyncDependencies = {}): Promise<SyncResult> {
   const clientFactory = dependencies.clientFactory ?? defaultClientFactory;
-  const repo = openRepository(settings);
+  const given = dependencies.client;
+  let repo: Repo;
+  try {
+    repo = openRepository(settings);
+  } catch (error) {
+    given?.close();
+    throw error;
+  }
   const result = newSyncResult();
   const supported = getInstitution(settings.institution).profile.capabilities;
   result.unsupported = SYNCED.filter(capability => !supported.has(capability)).map(capability => capability.valueOf());
   try {
-    const [username, password] = settings.requireCredentials();
-    const client = clientFactory(username, password, settings.institution);
+    const credentials = given === undefined ? settings.requireCredentials() : null;
+    const client = credentials === null ? given as SyncClient : clientFactory(credentials[0], credentials[1], settings.institution);
     try {
       result.student = await client.getStudent();
       repo.upsertStudent(result.student);
@@ -211,9 +224,10 @@ export async function sync(settings: SyncSettings, fetchBodies = false, dependen
       // Stored before the classes, so a class activity the portal already
       // lists under its SIGAA id is not stored a second time.
       const freshPortal = (await client.listDeadlines()).filter(item => repo.upsertDeadline(item));
-      const [firstShare, ...otherShares] = splitBetweenSessions(turmas, settings);
-      const pending = otherShares.map(share =>
-        settle(syncShareInNewSession(settings, [username, password], share, fetchBodies, supported, clientFactory)));
+      // A given client is one session: there are no credentials to open another.
+      const [firstShare, ...otherShares] = credentials === null ? [turmas] : splitBetweenSessions(turmas, settings);
+      const pending = credentials === null ? [] : otherShares.map(share =>
+        settle(syncShareInNewSession(settings, credentials, share, fetchBodies, supported, clientFactory)));
       const synced: Synced[] = [];
       try {
         for (const turma of firstShare) synced.push(await syncTurmaAlone(client, repo, turma, fetchBodies, supported));

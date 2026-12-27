@@ -114,7 +114,8 @@ export class SigaaClient {
   private portalHtml: string | null = null;
   private readonly spentPrincipals = new Set<string>();
 
-  constructor(username: string | null, password: string | null, options: SigaaClientOptions = {}) {
+  /** `sessionCookie` is for `fromSessionCookie` only, which passes no password. */
+  constructor(username: string | null, password: string | null, options: SigaaClientOptions = {}, sessionCookie?: string) {
     const provider = getInstitution(options.institution);
     this.profile = provider.profile;
     this.navigator = provider.navigator;
@@ -122,7 +123,31 @@ export class SigaaClient {
       timeout: options.timeout,
       profile: withMailboxHost(this.profile),
       navigator: this.navigator,
+      sessionCookie,
     });
+  }
+
+  /**
+   * A client that authenticates only by replaying an exported SIGAA session.
+   *
+   * It never holds or asks for a password, whatever the institution's own
+   * login is: once SIGAA expires the session, every read fails with
+   * `LoginRejectedError` and the student has to sign in again.
+   */
+  static fromSessionCookie(username: string, cookieHeader: string, options: SigaaClientOptions = {}): SigaaClient {
+    return new SigaaClient(username, null, options, cookieHeader);
+  }
+
+  /**
+   * Log in if needed and return the session's SIGAA cookies as a Cookie header.
+   *
+   * The result is a live credential for `fromSessionCookie`: store it
+   * encrypted and never log it. Export again after use, since SIGAA may
+   * rotate a cookie mid-session.
+   */
+  async exportSessionCookie(): Promise<string> {
+    await this.portal();
+    return this.session.exportCookieHeader();
   }
 
   async portal(): Promise<string> {
