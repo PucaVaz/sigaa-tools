@@ -53,10 +53,11 @@ sigaa extensao             # extension participations + available declarations/c
 sigaa selecao-extensao --search trilha   # extension actions open for selection
 sigaa messages --unread    # Caixa Postal inbox: unread messages from teachers
 sigaa messages show ID     # open one message (marks it read in SIGAA)
+sigaa enviar-tarefa ID FILE   # preview a task submission; --confirm TOKEN uploads it
 sigaa watch --once --json  # sync and report changes as JSON (see Notifications)
 ```
 
-Store-backed commands (`classes`, `news`, `grades`, `deadlines`) are fast and offline. Network commands (`sync`, `watch`, `curriculum`, `cra`, `extensao`, `selecao-extensao`, `messages`, downloads) need internet.
+Store-backed commands (`classes`, `news`, `grades`, `deadlines`) are fast and offline. Network commands (`sync`, `watch`, `curriculum`, `cra`, `extensao`, `selecao-extensao`, `messages`, `enviar-tarefa`, downloads) need internet.
 
 ## SIPAC public process lookup
 
@@ -98,14 +99,28 @@ Tools: `sigaa_list_classes`, `sigaa_list_news`, `sigaa_get_news_body`,
 `sipac_get_public_process`, `sipac_search_public_processes`,
 `sigaa_download_historico`,
 `sigaa_download_declaracao_vinculo`, `sigaa_download_atestado_matricula`,
-`sigaa_sync`, `sigaa_list_messages`, `sigaa_get_message`. Store-backed reads are
-offline; sync, live lookups, and downloads touch the network.
+`sigaa_sync`, `sigaa_list_messages`, `sigaa_get_message`, `sigaa_submit_tarefa`.
+Store-backed reads are offline; sync, live lookups, downloads and task submission
+touch the network.
 
 `sigaa_list_messages(unread_only=false)` lists the SIGAA Caixa Postal inbox (id,
 subject, sender, date, unread flag) and marks nothing. `sigaa_get_message(message_id)`
 returns one message's full subject, sender, unit, date and body; opening an unread
 message marks it read in SIGAA, as the portal does. Nothing sends, replies to or
 deletes a message. UFPB only.
+
+`sigaa_submit_tarefa(deadline_id, file_path, confirm=false, confirmation_token=null)`
+uploads a file as the student's answer to a task (tarefa); it writes to SIGAA.
+Without `confirm` it only previews: it opens the task page, checks the upload
+form and returns the task, the file's real path, size and sha256, and a
+`confirmation_token` bound to that task and file content. Confirming requires
+that token. `file_path` must be an absolute path to a regular, non-empty file of
+at most 20 MiB; symbolic links, hidden files and directories and the SIGAA store
+are refused. `status` is `submitted` only when SIGAA explicitly acknowledges the
+upload; otherwise it is `unknown` (the file may have been stored), and the
+upload is never retried: check the task in SIGAA before submitting again. The
+tool is withheld in hosted mode because it reads a file from the server's disk.
+UFPB only; the CLI equivalent is `sigaa enviar-tarefa`.
 
 `sipac_get_public_process(number)` returns the public process metadata exposed
 by UFPB: general data, interested parties, documents and public download links,
@@ -162,11 +177,12 @@ not execute the report's active SIGAA markup inline.
 ### Tool surface: `SIGAA_MODE`
 
 `SIGAA_MODE` picks which tools the MCP server exposes. It defaults to `local`,
-which exposes all 26 tools — **nothing is ever removed from a local or
+which exposes all 32 tools — **nothing is ever removed from a local or
 self-hosted install**.
 
 `SIGAA_MODE=hosted` is for a shared, multi-tenant deployment. It withholds the
-five tools that write files to the server's disk:
+five tools that write files to the server's disk, and the one that reads a file
+from it:
 
 | Withheld in hosted | Why |
 | --- | --- |
@@ -175,11 +191,14 @@ five tools that write files to the server's disk:
 | `sigaa_download_historico` | Needs a per-tenant download directory, which does not exist yet |
 | `sigaa_download_declaracao_vinculo` | Same |
 | `sigaa_download_atestado_matricula` | Same |
+| `sigaa_submit_tarefa` | Uploads a file named by path from the server's disk, which could be another tenant's store or the server's configuration |
 
 Everything else stays, including `sigaa_sync` — without it a tenant's store is
 empty and every store-backed tool returns nothing. Its writes are confined to
-`SIGAA_DB`. No MCP tool mutates SIGAA state in any mode: enrollment
-selection and confirmation are deliberately CLI-only.
+`SIGAA_DB`. Enrollment selection and confirmation are deliberately CLI-only;
+the MCP tools that write to SIGAA (`sigaa_apply_extension_selection` and, in
+local mode only, `sigaa_submit_tarefa`) do nothing until called with an
+explicit confirmation.
 
 The mode is applied when `sigaa-mcp` starts. Withheld tools are never
 registered, so they are uncallable rather than merely hidden. An unrecognized
