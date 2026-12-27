@@ -155,7 +155,7 @@ export async function guarded(
 
 const liveOrDocumentError = (error: unknown) => error instanceof AcademicDocumentError || isLiveError(error);
 
-function openRepository(context: LiveContext): SqliteRepository {
+export function openRepository(context: LiveContext): SqliteRepository {
   return new SqliteRepository(openStore((context.settings as Settings).dbPath));
 }
 
