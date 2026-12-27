@@ -60,6 +60,8 @@ export const PUBLIC_AREA_PATH = "/publico/";
 const SIGAA_ROOT_PATH = "/sigaa/";
 
 const SESSION_COOKIE = "JSESSIONID";
+// UFPB also sets this one at login; the mock only does when `sigscookie` is set.
+const SIGSCOOKIE = "sigscookie";
 const SECRET_FIELDS: ReadonlySet<string> = new Set(["form:senha", "altcha"]);
 const VIEWSTATE = "javax.faces.ViewState";
 const HTML = "text/html;charset=UTF-8";
@@ -168,6 +170,14 @@ export interface MockUfpbOptions {
   historicoPdf?: Buffer;
   /** Listen on this port (default: any free one), so separate runs can share an origin. */
   port?: number;
+  /** Also set UFPB's `sigscookie` (Path=/) at login, as the real logon does. */
+  sigscookie?: boolean;
+  /**
+   * After this many authenticated requests a session answers with a new
+   * JSESSIONID (Path=/sigaa) and the old one stops working, as SIGAA may
+   * rotate it mid-use.
+   */
+  rotateSessionAfter?: number;
 }
 
 /** What a scenario may change between two runs against the same mock. */
@@ -189,6 +199,8 @@ export interface MockState {
 export interface MockUfpb {
   readonly origin: string;
   readonly requests: MockRequest[];
+  /** The cookie names each request carried, in header order (never the values), one entry per request. */
+  readonly sentCookieNames: string[][];
   readonly state: MockState;
   /** Serve other pages or turmas from the next request on. */
   update(changes: MockUpdate): void;
@@ -309,6 +321,7 @@ interface Challenge {
 interface SessionRecord {
   served: number;
   expiresAfter: number | null;
+  rotated: boolean;
 }
 
 export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<MockUfpb> {
@@ -323,6 +336,9 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
   const mailboxKeys = new Set<string>();
   const mailboxSessions = new Set<string>();
   const requests: MockRequest[] = [];
+  const sentCookieNames: string[][] = [];
+  // A Set-Cookie the current response must carry (a rotated session).
+  let pendingSetCookie: string | null = null;
   const state: MockState = {
     logins: 0,
     rejectedLogins: 0,
@@ -388,15 +404,17 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     state.logins++;
     state.currentTurma = null;
     const cookie = randomBytes(RANDOM_HEX_BYTES).toString("hex");
-    sessions.set(cookie, { served: 0, expiresAfter: expiryPending ? options.expireAfter ?? null : null });
+    sessions.set(cookie, { served: 0, expiresAfter: expiryPending ? options.expireAfter ?? null : null, rotated: false });
     turmaBySession.set(cookie, null);
     expiryPending = false;
+    const setCookies = [`${SESSION_COOKIE}=${cookie}; Path=/sigaa; HttpOnly`];
+    if (options.sigscookie) setCookies.push(`${SIGSCOOKIE}=${randomBytes(RANDOM_HEX_BYTES).toString("hex")}; Path=/`);
     // The real post-login redirect targets the deprecated classic portal over
     // plain HTTP; clients ignore it and enter through the portal entry URL.
     return {
       status: HTTP_FOUND,
       headers: {
-        "Set-Cookie": `${SESSION_COOKIE}=${cookie}; Path=/sigaa; HttpOnly`,
+        "Set-Cookie": setCookies.length === 1 ? setCookies[0] : setCookies,
         Location: `${origin}/sigaa/portais/discente/discente.jsf`,
       },
       body: "",
@@ -413,7 +431,20 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
       return false;
     }
     session.served++;
+    if (options.rotateSessionAfter !== undefined && !session.rotated && session.served >= options.rotateSessionAfter) {
+      rotateSession(cookie, session);
+    }
     return true;
+  }
+
+  /** Move the session to a new JSESSIONID, sent with the current response; the old one dies. */
+  function rotateSession(cookie: string, session: SessionRecord): void {
+    const rotated = randomBytes(RANDOM_HEX_BYTES).toString("hex");
+    sessions.delete(cookie);
+    sessions.set(rotated, { ...session, rotated: true });
+    turmaBySession.set(rotated, turmaBySession.get(cookie) ?? null);
+    turmaBySession.delete(cookie);
+    pendingSetCookie = `${SESSION_COOKIE}=${rotated}; Path=/sigaa; HttpOnly`;
   }
 
   function loggedOut(path: string): Reply {
@@ -591,6 +622,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
       fields: form.filter(([key]) => !SECRET_FIELDS.has(key)),
     };
     requests.push(recorded);
+    sentCookieNames.push((raw.headers.cookie ?? "").split(";").map(part => part.trim().split("=")[0]).filter(Boolean));
     const fault = faults.find(candidate => candidate.left > 0 && candidate.match(recorded));
     if (fault !== undefined) {
       fault.left--;
@@ -600,7 +632,10 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     const sessionCookie = options.perSessionTurma ? cookieValue(raw.headers.cookie, SESSION_COOKIE) : null;
     if (sessionCookie !== null) state.currentTurma = turmaBySession.get(sessionCookie) ?? null;
     try {
-      return route(raw, new Map(form));
+      pendingSetCookie = null;
+      const reply = route(raw, new Map(form));
+      if (pendingSetCookie === null) return reply;
+      return { ...reply, headers: { ...(reply.headers ?? {}), "Set-Cookie": pendingSetCookie } };
     } catch (error) {
       // A mock bug must fail the test visibly, never leave the client waiting.
       return { status: HTTP_SERVER_ERROR, headers: { "Content-Type": "text/plain" }, body: `mock error: ${String(error)}` };
@@ -613,7 +648,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     Object.assign(pages, changes.pages ?? {});
     if (changes.turmas) turmas = changes.turmas;
   };
-  return { origin, requests, state, update, close: () => server.close() };
+  return { origin, requests, sentCookieNames, state, update, close: () => server.close() };
 }
 
 /** Match a request by method and path (path compared without the query). */
