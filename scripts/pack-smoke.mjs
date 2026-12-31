@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const PRIVATE_DIR_MODE = 0o700;
-const HOSTED_HIDDEN_COUNT = 5;
+const HOSTED_HIDDEN_COUNT = 6;
 const cacheIndex = process.argv.indexOf("--cache");
 const cache = cacheIndex > 0 ? process.argv[cacheIndex + 1] : null;
 
@@ -72,10 +72,10 @@ try {
   // The reference's tools end with sigaa_sync; the TS-only tools follow it.
   const referenceEnd = local.tools.indexOf("sigaa_sync");
   check("sigaa-mcp lists tools", local.tools[0] === "sigaa_list_classes"
-    && local.tools.slice(referenceEnd + 1).join(",") === "sigaa_list_messages,sigaa_get_message", `${local.tools.length} tools`);
+    && local.tools.slice(referenceEnd + 1).join(",") === "sigaa_list_messages,sigaa_get_message,sigaa_submit_tarefa", `${local.tools.length} tools`);
   check("sigaa-mcp answers a store tool", !local.scheduleError);
   const hosted = await listTools({ SIGAA_MODE: "hosted" });
-  check("sigaa-mcp hosted mode withholds the download tools", local.tools.length - hosted.tools.length === HOSTED_HIDDEN_COUNT);
+  check("sigaa-mcp hosted mode withholds the download and task submission tools", local.tools.length - hosted.tools.length === HOSTED_HIDDEN_COUNT);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

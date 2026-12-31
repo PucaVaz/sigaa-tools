@@ -45,6 +45,7 @@ import {
   type StudentLogin,
 } from "./student.js";
 import { storeToolSpecs } from "./store-tools.js";
+import { taskSubmissionToolSpecs } from "./task-submission-tool.js";
 import { TS_ONLY_TOOL_ORDER } from "./ts-only-tools.js";
 import {
   advertisePythonSchemas,
@@ -76,8 +77,10 @@ export const TOOL_ORDER: readonly string[] = [
   "sigaa_matricula_open_turmas", "sigaa_sync",
 ];
 
-// Tools hidden in hosted mode. All five write files to the server's disk, and a shared
-// deployment has no per-tenant download directory yet, so none of them belong there.
+// Tools hidden in hosted mode. The five downloads write files to the server's disk, and
+// a shared deployment has no per-tenant download directory yet, so none of them belong
+// there. The TS-only task submission reads a file from the server's disk, which in a
+// shared deployment could be another student's store or the server's configuration.
 // Nothing is hidden in local mode: a self-hosted install keeps the full surface.
 export const HOSTED_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "sigaa_download_material",
@@ -85,6 +88,7 @@ export const HOSTED_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "sigaa_download_historico",
   "sigaa_download_declaracao_vinculo",
   "sigaa_download_atestado_matricula",
+  "sigaa_submit_tarefa",
 ]);
 
 /** Tool names to withhold in the given mode. Pure; the deny list lives here. */
@@ -696,6 +700,7 @@ export function registerSigaaTools(server: McpServer, context: McpContext, mode:
   const specs = new Map([...storeToolSpecs(context), ...liveToolSpecs(context, documents)]);
   specs.set(SYNC_TOOL_NAME, syncToolSpec(context));
   for (const [name, spec] of messageToolSpecs(context)) specs.set(name, spec);
+  for (const [name, spec] of taskSubmissionToolSpecs(context)) specs.set(name, spec);
   const hidden = hiddenToolsForMode(mode);
   const registered: ToolSpec[] = [];
   for (const name of [...TOOL_ORDER, ...TS_ONLY_TOOL_ORDER]) {

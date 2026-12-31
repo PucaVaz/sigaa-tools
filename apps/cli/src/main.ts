@@ -31,7 +31,7 @@ const GLOBAL_OPTIONS: OptionSpec[] = [value("--user", { help: "override SIGAA us
 const COMMAND_ORDER = [
   "login", "init", "sync", "classes", "grades", "curriculum", "cra", "extensao", "selecao-extensao", "sipac",
   "deadlines", "ics", "matricula", "historico", "declaracao-vinculo", "atestado-matricula", "news", "materials",
-  "attendance", "plan", "classmates", "messages", "whatsnew", "watch", "onboard",
+  "attendance", "plan", "classmates", "messages", "enviar-tarefa", "whatsnew", "watch", "onboard",
 ];
 
 interface PortedCommand {

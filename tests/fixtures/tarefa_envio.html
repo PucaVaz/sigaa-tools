@@ -1,0 +1,39 @@
+<!-- SYNTHETIC upload form (TS-only task submission, issue #78). No task was open
+     for submission when it was written: on 2026-12-27 the UFPB portal listed no
+     classes for 2026.2, so the real form could not be captured. The detail rows
+     follow tarefa.html, whose rows the live get_tarefa_body check read; the
+     hidden form-id field and the ViewState follow real JSF forms (tarefas.html).
+     UNVERIFIED: the multipart enctype, the Enviar and Cancelar buttons and their
+     names. Replace with a sanitized capture of the real page when a task is open. -->
+<html>
+  <body>
+    <form action="/sigaa/ava/TarefaTurma/enviarTarefa.jsf" enctype="multipart/form-data" id="formResponder" method="post" name="formResponder">
+      <input name="formResponder" type="hidden" value="formResponder"/>
+      <fieldset>
+        <legend>Responder tarefa</legend>
+        <input name="formResponder:id" type="hidden" value="11112222"/>
+        <ul class="form">
+          <li>
+            <label>Nome da Tarefa:</label>
+            <div class="campo">Atividade Exemplo</div>
+          </li>
+          <li>
+            <label>Descrição:</label>
+            <div class="campo">Enunciado da atividade de exemplo.</div>
+          </li>
+          <li>
+            <label>Período:</label>
+            <div class="campo">Inicia em 15/06/2026 às 00h00 e finaliza em 20/06/2026 às 23h59</div>
+          </li>
+          <li>
+            <label>Arquivo:<span class="required"></span></label>
+            <input id="formResponder:idArquivo" name="formResponder:idArquivo" type="file"/>
+          </li>
+        </ul>
+        <input name="formResponder:enviar" type="submit" value="Enviar"/>
+        <input name="formResponder:cancelar" type="submit" value="Cancelar"/>
+      </fieldset>
+      <input id="javax.faces.ViewState" name="javax.faces.ViewState" type="hidden" value="j_id4"/>
+    </form>
+  </body>
+</html>

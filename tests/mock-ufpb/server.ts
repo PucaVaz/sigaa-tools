@@ -46,6 +46,8 @@ export const EXTENSION_SEARCH_PATH = "/sigaa/graduacao/agregador_bolsa/busca.jsf
 export const EXTENSION_REGISTRATION_PATH = "/sigaa/extensao/DiscenteExtensao/inscricao_discente.jsf";
 // The tarefa.html fixture links the teacher's attachment here.
 export const TAREFA_ATTACHMENT_PATH = "/sigaa/verFoto";
+// The upload form of tarefa_envio.html posts here (TS-only task submission).
+export const TAREFA_SUBMISSION_PATH = "/sigaa/ava/TarefaTurma/enviarTarefa.jsf";
 // Uploaded materials are redirected to the file server; on loopback it shares the origin.
 export const FILE_HOST_PATH = "/arquivos/";
 // Caixa Postal: SIGAA redirects to the mailbox system (sigadmin at UFPB) with a
@@ -95,6 +97,17 @@ export interface Fault {
   readonly times?: number;
 }
 
+/** A multipart upload as the mock saw it (TS-only task submission). */
+export interface MockUpload {
+  readonly path: string;
+  /** Text fields in body order, decoded as Latin-1 (the bytes the client sent). */
+  readonly fields: ReadonlyArray<readonly [string, string]>;
+  readonly fileField: string;
+  /** The file name as sent, decoded as Latin-1. */
+  readonly filename: string;
+  readonly content: Buffer;
+}
+
 export interface MockTurma {
   readonly id: string;
   readonly code: string;
@@ -137,6 +150,8 @@ export interface MockPages {
   /** Caixa Postal inbox and the page every listed message opens to (TS-only feature). */
   inbox: string;
   message: string;
+  /** SIGAA's answer to a task upload (TS-only feature). */
+  taskReceipt: string;
 }
 
 export interface MockUfpbOptions {
@@ -201,6 +216,8 @@ export interface MockUfpb {
   readonly requests: MockRequest[];
   /** The cookie names each request carried, in header order (never the values), one entry per request. */
   readonly sentCookieNames: string[][];
+  /** Every multipart upload received, in order. */
+  readonly uploads: MockUpload[];
   readonly state: MockState;
   /** Serve other pages or turmas from the next request on. */
   update(changes: MockUpdate): void;
@@ -245,6 +262,7 @@ const DEFAULT_PAGES: MockPages = {
   curriculum: "curriculum.json",
   inbox: "caixa_postal_inbox.html",
   message: "caixa_postal_message.html",
+  taskReceipt: "tarefa_envio_sucesso.html",
 };
 
 const CHANGED_MARKUP_PAGES: Partial<MockPages> = {
@@ -297,6 +315,36 @@ export function decodeForm(body: Buffer): Array<[string, string]> {
   });
 }
 
+const MULTIPART_RE = /^multipart\/form-data;\s*boundary=(.+)$/i;
+const PART_NAME_RE = /\bname="([^"]*)"/;
+const PART_FILENAME_RE = /\bfilename="([^"]*)"/;
+const HEADER_END = "\r\n\r\n";
+
+function isMultipart(request: RecordedRequest): boolean {
+  return MULTIPART_RE.test(request.headers["content-type"] ?? "");
+}
+
+/** The text fields and the one file of a multipart body, or null if it is not one. */
+function decodeMultipart(path: string, request: RecordedRequest): MockUpload | null {
+  const boundary = MULTIPART_RE.exec(request.headers["content-type"] ?? "")?.[1];
+  if (boundary === undefined) return null;
+  const body = request.body.toString("latin1");
+  const fields: [string, string][] = [];
+  let file: { field: string; filename: string; content: Buffer } | null = null;
+  for (const part of body.split(`--${boundary}`).slice(1, -1)) {
+    const raw = part.slice("\r\n".length, -"\r\n".length);
+    const split = raw.indexOf(HEADER_END);
+    const headers = raw.slice(0, split);
+    const value = raw.slice(split + HEADER_END.length);
+    const name = PART_NAME_RE.exec(headers)?.[1] ?? "";
+    const filename = PART_FILENAME_RE.exec(headers)?.[1];
+    if (filename === undefined) fields.push([name, value]);
+    else file = { field: name, filename, content: Buffer.from(value, "latin1") };
+  }
+  if (file === null) return null;
+  return { path, fields, fileField: file.field, filename: file.filename, content: file.content };
+}
+
 function cookieValue(header: string | undefined, name: string): string | null {
   for (const part of (header ?? "").split(";")) {
     const [key, ...rest] = part.trim().split("=");
@@ -339,6 +387,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
   const sentCookieNames: string[][] = [];
   // A Set-Cookie the current response must carry (a rotated session).
   let pendingSetCookie: string | null = null;
+  const uploads: MockUpload[] = [];
   const state: MockState = {
     logins: 0,
     rejectedLogins: 0,
@@ -604,6 +653,12 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
       case EXTENSION_SEARCH_PATH: return extensionSearch(fields);
       case MAILBOX_ENTRY_PATH: return mailboxEntry();
       case EXTENSION_REGISTRATION_PATH: return htmlReply(readFixture(pages.opportunityReceipt));
+      case TAREFA_SUBMISSION_PATH: {
+        const upload = method === "POST" ? decodeMultipart(path, request) : null;
+        if (upload === null) return htmlReply(readFixture(pages.tarefa));
+        uploads.push(upload);
+        return htmlReply(readFixture(pages.taskReceipt));
+      }
       case TAREFA_ATTACHMENT_PATH:
         return {
           status: 200,
@@ -615,7 +670,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
   }
 
   const server = await startServer((raw: RecordedRequest): Outcome => {
-    const form = raw.method === "POST" ? decodeForm(raw.body) : [];
+    const form = raw.method === "POST" && !isMultipart(raw) ? decodeForm(raw.body) : [];
     const recorded: MockRequest = {
       method: raw.method,
       path: raw.target,
@@ -648,7 +703,7 @@ export async function startMockUfpb(options: MockUfpbOptions = {}): Promise<Mock
     Object.assign(pages, changes.pages ?? {});
     if (changes.turmas) turmas = changes.turmas;
   };
-  return { origin, requests, sentCookieNames, state, update, close: () => server.close() };
+  return { origin, requests, sentCookieNames, uploads, state, update, close: () => server.close() };
 }
 
 /** Match a request by method and path (path compared without the query). */

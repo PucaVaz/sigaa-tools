@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 
 import { Capability } from "../../core/src/domain/capabilities.js";
-import { NavigationError, WrongTurmaError } from "../../core/src/domain/errors.js";
+import { NavigationError, UnrecognizedPageError, WrongTurmaError } from "../../core/src/domain/errors.js";
 import type {
   Attendance,
   ClassActivity,
@@ -39,7 +39,8 @@ import {
 } from "./documents.js";
 import { pyStrip } from "./html/soup.js";
 import type { HttpTimeout } from "./http/client.js";
-import { AuthError, extractViewstate, type Page, Session } from "./http/session.js";
+import { encodeMultipart, type MultipartBody } from "./http/multipart.js";
+import { AuthError, extractViewstate, type Page, Session, type UploadAnswer } from "./http/session.js";
 import { type InstitutionProfile, MenuLabel, type Navigator } from "./institutions/base.js";
 import { requireMailbox, withMailboxHost } from "./institutions/mailbox.js";
 import { getInstitution } from "./institutions/registry.js";
@@ -64,6 +65,15 @@ import {
   parseSelectionForm,
 } from "./parsers/selecao-extensao.js";
 import { findProfessorAttachment, parseTarefaBody } from "./parsers/tarefa.js";
+import {
+  parseSubmissionAnswer,
+  parseSubmissionForm,
+  STATUS_SUBMITTED,
+  STATUS_UNKNOWN,
+  type SubmissionForm,
+  type SubmissionStatus,
+} from "./parsers/tarefa-submission.js";
+import type { SubmissionFile } from "./services/task-submission.js";
 import { parseTarefaList } from "./parsers/tarefa-list.js";
 import { parseActivityTopics } from "./parsers/topicos.js";
 import { CraUnavailableError, parseCraPdf } from "./parsers/transcript.js";
@@ -98,6 +108,42 @@ function requireTurma(html: string, turma: Turma): string {
     throw new WrongTurmaError(turma.code, displayed);
   }
   return html;
+}
+
+// SIGAA's accepted file types are not known; the name's extension carries the type.
+const SUBMISSION_CONTENT_TYPE = "application/octet-stream";
+
+/** A task upload ready to send: the form it came from and the task's detail rows. */
+export interface PreparedSubmission {
+  readonly url: string;
+  readonly upload: MultipartBody;
+  readonly form: SubmissionForm;
+  readonly task: Record<string, string> | null;
+}
+
+export interface SubmissionOutcome {
+  readonly status: SubmissionStatus;
+  readonly messages: readonly string[];
+  /** Why the outcome is unknown; null when SIGAA acknowledged the upload. */
+  readonly reason: string | null;
+}
+
+function unknownOutcome(reason: string): SubmissionOutcome {
+  return { status: STATUS_UNKNOWN, messages: [], reason };
+}
+
+function errorSummary(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+/** The event page's detail rows, or null when only the upload form is recognizable. */
+function taskDetails(html: string): Record<string, string> | null {
+  try {
+    return parseTarefaBody(html);
+  } catch (error) {
+    if (error instanceof UnrecognizedPageError) return null;
+    throw error;
+  }
 }
 
 export interface SigaaClientOptions {
@@ -544,6 +590,50 @@ export class SigaaClient {
     const title = fields["Nome da Tarefa"] || `tarefa-${eventId}`;
     const filename = filenameFor(title, download.contentType, download.contentDisposition);
     return [download.content, filename];
+  }
+
+  /**
+   * Open a tarefa's upload form and build its upload, sending nothing (TS-only).
+   *
+   * Read-only: the event page is opened like `getTarefaBody` does. A page that
+   * is not one unambiguous upload form raises `SubmissionFormError`, and text
+   * the form charset cannot store raises `ValueError`, both before any upload.
+   */
+  async prepareTaskSubmission(eventId: string, file: SubmissionFile): Promise<PreparedSubmission> {
+    this.profile.require(Capability.TASKS);
+    const html = await this.openEvent(eventId);
+    const form = parseSubmissionForm(html);
+    const url = this.formUrl(form.action);
+    this.session.profile.validateUrl(url);
+    const upload = encodeMultipart(form.fields, {
+      field: form.fileField, filename: file.name, content: file.content, contentType: SUBMISSION_CONTENT_TYPE,
+    }, this.profile.formCharset);
+    return { url, upload, form, task: taskDetails(html) };
+  }
+
+  /**
+   * Upload a prepared submission once (TS-only). WRITES TO SIGAA.
+   *
+   * Never throws once the upload has started and never retries it: whatever
+   * went wrong after that point (a lost answer, an HTTP error, the login page,
+   * an answer without SIGAA's success message) may have left the file stored,
+   * so the outcome is `unknown` with the reason, never a failure.
+   */
+  async sendTaskSubmission(prepared: PreparedSubmission): Promise<SubmissionOutcome> {
+    let answer: UploadAnswer;
+    try {
+      answer = await this.session.postUpload(prepared.url, prepared.upload);
+    } catch (error) {
+      return unknownOutcome(`no answer from SIGAA after the upload was sent (${errorSummary(error)})`);
+    }
+    if (answer.loggedOut) return unknownOutcome("SIGAA answered the upload with its login page");
+    try {
+      const parsed = parseSubmissionAnswer(answer.text);
+      const reason = parsed.status === STATUS_SUBMITTED ? null : "SIGAA's answer did not carry its success message";
+      return { ...parsed, reason };
+    } catch (error) {
+      return unknownOutcome(`SIGAA's answer could not be read (${errorSummary(error)})`);
+    }
   }
 
   /** Assignments posted as Tópicos de Aula on the Principal page. */

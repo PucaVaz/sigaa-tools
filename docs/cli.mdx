@@ -380,3 +380,52 @@ Abrir uma mensagem pelo MCP também a marca como lida.
 Se a página da caixa de entrada não puder ser lida, o comando sai com código 1
 e mostra o motivo, em vez de uma lista vazia. Não há suporte para mais de uma
 página de mensagens, anexos, a Caixa de Saída nem a Lixeira.
+
+## Tarefas, ao vivo (networked)
+
+### `enviar-tarefa`
+
+Envia um arquivo como resposta a uma tarefa da turma virtual, como o botão
+**Enviar** da página da tarefa. **Escreve no SIGAA** quando recebe
+`--confirm`. Só na UFPB.
+
+```bash
+sigaa deadlines --json                                    # o campo id é o DEADLINE_ID
+sigaa enviar-tarefa 45959072 ~/trabalhos/lista1.pdf       # prévia: nada é enviado
+sigaa enviar-tarefa 45959072 ~/trabalhos/lista1.pdf --confirm 3f9a0c1d2e4b5a69
+```
+
+| Argumento / flag | Descrição |
+|---|---|
+| `DEADLINE_ID` | o `id` do prazo em `sigaa deadlines --json`; precisa ser uma tarefa |
+| `ARQUIVO` | caminho absoluto (ou começando com `~/`) do arquivo a enviar |
+| `--confirm TOKEN` | envia o arquivo; `TOKEN` é o código que a prévia mostrou |
+| `--json` | saída em JSON |
+
+Sem `--confirm` o comando só abre a página da tarefa, confere o formulário de
+envio e mostra a tarefa, o caminho real do arquivo, o tamanho, o sha256 e o
+comando exato que confirma o envio. O código de confirmação vale só para essa
+tarefa e esse conteúdo: se o arquivo mudar depois da prévia, o envio é recusado
+e é preciso fazer a prévia de novo.
+
+O arquivo precisa ser um arquivo comum, não vazio, de até 20 MiB. Links
+simbólicos, diretórios, dispositivos, arquivos e pastas ocultos (que começam
+com `.`) e o próprio banco do `sigaa` são recusados.
+
+O envio é feito uma única vez e nunca é repetido automaticamente. Códigos de
+saída:
+
+| Código | Significado |
+|---|---|
+| `0` | prévia mostrada, ou o SIGAA confirmou o envio |
+| `1` | recusado antes do envio: nada foi enviado |
+| `3` | resultado desconhecido: o SIGAA não confirmou o envio, mas o arquivo pode ter chegado. Confira a tarefa no SIGAA (Turma Virtual → Tarefas) antes de enviar de novo |
+
+O formulário de envio e a mensagem de sucesso do SIGAA ainda não foram
+conferidos numa tarefa real aberta. Por isso o comando recusa qualquer
+formulário que não seja exatamente um campo de arquivo com um botão
+**Enviar**, e só diz que enviou quando o SIGAA mostra "Operação realizada com
+sucesso"; em qualquer outro caso, o resultado é desconhecido (código 3).
+
+No MCP, use `sigaa_submit_tarefa` (com `confirm` e `confirmation_token`). Ela
+não existe no modo hosted, porque lê um arquivo do disco do servidor.
