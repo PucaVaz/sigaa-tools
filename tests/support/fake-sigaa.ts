@@ -17,7 +17,7 @@ import { parseActivityTopics } from "../../packages/sigaa-client/src/parsers/top
 import type { ClientFactory, SyncClient, SyncSettings } from "../../packages/sigaa-client/src/services/sync.js";
 import { openStore } from "../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
-import { readFixture } from "./parser-parity.js";
+import { readFixture } from "./fixtures.js";
 
 export const TEST_USERNAME = "aluno.teste";
 

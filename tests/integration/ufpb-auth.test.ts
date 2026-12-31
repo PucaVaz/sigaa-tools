@@ -24,7 +24,7 @@ import { Session } from "../../packages/sigaa-client/src/http/session.js";
 import type { InstitutionProfile } from "../../packages/sigaa-client/src/institutions/base.js";
 import { PROFILE as UFPB, UfpbNavigator } from "../../packages/sigaa-client/src/institutions/ufpb.js";
 import { altchaWidget } from "../../packages/sigaa-client/src/parsers/authentication.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 import {
   formFields,
   type Handler,

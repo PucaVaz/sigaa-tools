@@ -371,8 +371,6 @@ packages/
   sigaa-client/     HTTP session, login (ALTCHA), institutions, parsers, SIPAC, sync
   storage-sqlite/   SQLite store + repository (node:sqlite)
   mcp/              MCP tool definitions, validation and dispatch
-sigaa/              the original Python implementation, kept as the reference
-                    the TypeScript build is compared against in tests
 ```
 
 Adding a feature (materials, attendance) = a parser + client method and a
@@ -396,10 +394,6 @@ verify against a turma's "Plano de Curso" before using them for calendar export.
 npm test      # offline: parsers on fixtures, client against a local mock SIGAA
 npm run lint && npm run typecheck
 ```
-
-Set `SIGAA_REFERENCE_PYTHON` to a Python with this repository's `[mcp,dev]`
-extras installed to also compare every surface with the Python reference;
-without it, those comparisons are skipped. CI always runs them.
 
 ## Contributing
 

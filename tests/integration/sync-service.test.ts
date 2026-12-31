@@ -36,7 +36,7 @@ import {
   TEST_USERNAME,
   turma,
 } from "../support/fake-sigaa.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 function withStore(run: (store: TempStore) => Promise<void> | void) {
   return async () => {

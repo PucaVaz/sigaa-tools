@@ -14,7 +14,7 @@ import { syncToolSpec } from "../../packages/mcp/src/sync-tool.js";
 import { registerToolSpec } from "../../packages/mcp/src/tool-registry.js";
 import { sync, type ClientFactory, type SyncSettings } from "../../packages/sigaa-client/src/services/sync.js";
 import { FakeSigaa, fakeSettings, installPartialInstitution, partialClient, TempStore } from "../support/fake-sigaa.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
 import { openStore } from "../../packages/storage-sqlite/src/store.js";
 

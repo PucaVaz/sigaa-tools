@@ -2,14 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openStore, defaultDbPath } from "../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
 import { pythonJsonDumps } from "../../packages/storage-sqlite/src/python-json.js";
 import type { TurmaGrade, Attendance } from "../../packages/core/src/domain/models.js";
-import { referencePython } from "../support/reference-python.js";
 
 const ID_TURMA = "369279";
 
@@ -256,48 +254,6 @@ test("default database path follows SIGAA_DB, XDG_DATA_HOME and institution subd
   assert.equal(defaultDbPath({ SIGAA_DB: "~/x/s.db" }, "/home/u", "ufpb"), "/home/u/x/s.db");
   assert.equal(defaultDbPath({}, "/home/u", "ufpb"), "/home/u/.local/share/sigaa-tools/sigaa.db");
   assert.equal(defaultDbPath({ XDG_DATA_HOME: "/data" }, "/home/u", "ufg"), "/data/sigaa-tools/ufg/sigaa.db");
-});
-
-test("stores written by the Python reference and by TypeScript are interchangeable", (t) => {
-  const PYTHON = referencePython();
-  if (!PYTHON) { t.skip("reference python virtualenv not present"); return; }
-  const dir = tempDir();
-  try {
-    const path = join(dir, "shared.db");
-    const script = `
-import sys
-from pathlib import Path
-from sigaa.models import Turma, TurmaGrade, Assessment, Attendance, AttendanceRecord, Grade
-from sigaa.store.db import connect
-from sigaa.store.repository import Repository
-repo = Repository(connect(Path(sys.argv[1])))
-repo.upsert_turma(Turma(id_turma="${ID_TURMA}", name="SISTEMAS DISTRIBUÍDOS", code="DSCO00022"))
-repo.upsert_turma_grade(TurmaGrade(id_turma="${ID_TURMA}", units=["8.0"], assessments=[Assessment(unit="Unid. 1", label="Avaliação", grade="7,5")]))
-repo.upsert_attendance(Attendance(id_turma="${ID_TURMA}", records=[AttendanceRecord(date="07/05/2026", status="2 Falta(s)")], total_absences=2, justified_absences=0, max_absences=15))
-repo.upsert_grade(Grade(semester="2026.1", code="DSCO00022", discipline="SISTEMAS DISTRIBUÍDOS", units=["8.0", "Ação"]))
-`;
-    const env = { PATH: process.env.PATH ?? "", HOME: dir, PYTHONPATH: resolve("."), PYTHON_KEYRING_BACKEND: "keyring.backends.null.Keyring" };
-    const py = spawnSync(PYTHON, ["-c", script, path], { env, encoding: "utf8" });
-    assert.equal(py.status, 0, py.stderr);
-    const before = new DatabaseSync(path, { readOnly: true });
-    const pythonRows = before.prepare("SELECT (SELECT units || '|' || assessments FROM turma_grade) AS tg, (SELECT records FROM attendance) AS att, (SELECT units FROM grade) AS g").get();
-    before.close();
-
-    const repo = new SqliteRepository(openStore(path));
-    assert.equal(repo.upsertTurmaGrade(turmaGrade({ units: ["8.0"], assessments: [{ unit: "Unid. 1", label: "Avaliação", grade: "7,5" }] })), false);
-    assert.equal(repo.upsertAttendance(attendance(2, [{ date: "07/05/2026", status: "2 Falta(s)", justified: false }])), false);
-    repo.upsertGrade({ semester: "2026.1", code: "DSCO00022", discipline: "SISTEMAS DISTRIBUÍDOS", units: ["8.0", "Ação"], exam: null, result: null, absences: null, status: null });
-    repo.close();
-
-    const after = new DatabaseSync(path, { readOnly: true });
-    assert.deepEqual(after.prepare("SELECT (SELECT units || '|' || assessments FROM turma_grade) AS tg, (SELECT records FROM attendance) AS att, (SELECT units FROM grade) AS g").get(), pythonRows);
-    after.close();
-    assert.deepEqual(readdirSync(dir).filter(name => name.includes(".bak-")), [], "a current Python store needs no backup");
-
-    const read = spawnSync(PYTHON, ["-c", "import sys; from pathlib import Path; from sigaa.store.db import connect; from sigaa.store.repository import Repository; r = Repository(connect(Path(sys.argv[1]))); print(r.get_turma_grades()[0].assessments[0].label, r.get_attendance()[0].records[0].justified)", path], { env, encoding: "utf8" });
-    assert.equal(read.status, 0, read.stderr);
-    assert.equal(read.stdout.trim(), "Avaliação False");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("a failing migration rolls back schema creation and earlier ALTERs", () => {

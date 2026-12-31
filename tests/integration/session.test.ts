@@ -26,7 +26,6 @@ import {
 } from "../../packages/sigaa-client/src/http/session.js";
 import type { InstitutionProfile, Navigator } from "../../packages/sigaa-client/src/institutions/base.js";
 import { PROFILE as UFPB, UfpbNavigator } from "../../packages/sigaa-client/src/institutions/ufpb.js";
-import { assertParity } from "../support/parser-parity.js";
 import {
   type Handler,
   html,
@@ -327,36 +326,6 @@ test("a list value repeats the key, and cookies and the User-Agent are sent", as
     assert.equal(post.headers.cookie, "sigscookie=1; JSESSIONID=abc");
     assert.equal(post.headers["user-agent"], USER_AGENT);
   });
-});
-
-test("extract_viewstate and encode_form match the Python reference", t => {
-  const pages = [
-    '<input type="hidden" name="javax.faces.ViewState" id="javax.faces.ViewState" value="j_id7" />',
-    '<input value="j_id9" name="javax.faces.ViewState">',
-    '<input name="javax.faces.ViewState" value="a&amp;b">',
-    "<html></html>",
-  ];
-  const forms: Array<[Record<string, string | string[]>, string]> = [
-    [{ field: "período º – ção", many: ["1", "2"] }, "cp1252"],
-    [{ field: "ok 🙂" }, "cp1252"],
-    [{ field: "a😀😀b​ c🙂" }, "cp1252"],
-    [{ "chave ç": "€ ‰", vazio: [] }, "cp1252"],
-    [{ field: "€" }, "latin-1"],
-    [{ field: "\x81" }, "cp1252"],
-    [{ field: "ção 🙂" }, "utf-8"],
-    [{ field: "x" }, "no-such-codec"],
-  ];
-  assertParity(t, [
-    ...pages.flatMap(page => [
-      { name: `extract_viewstate ${page}`, python: { call: "sigaa.http:extract_viewstate", args: [page] }, typescript: () => extractViewstate(page) },
-      { name: `extract_viewstate default ${page}`, python: { call: "sigaa.http:extract_viewstate", args: [page, "j_id2"] }, typescript: () => extractViewstate(page, "j_id2") },
-    ]),
-    ...forms.map(([data, charset]) => ({
-      name: `encode_form ${JSON.stringify(data)} ${charset}`,
-      python: { call: "sigaa.http:encode_form", args: [data, charset] },
-      typescript: () => ({ $bytes: encodeForm(data, charset).toString("base64") }),
-    })),
-  ]);
 });
 
 test("reject single-label cookie domains but retain valid parent domains", () => {

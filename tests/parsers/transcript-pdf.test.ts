@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
 
-import { extractLayoutText } from "../../packages/sigaa-client/src/pdf/text.js";
 import { parseCraPdf } from "../../packages/sigaa-client/src/parsers/transcript.js";
-import { assertParity, type ParityCase } from "../support/parser-parity.js";
-import { outcomeOf, probePython } from "../support/python-probe.js";
 
 // Synthetic, offline PDFs only: a real histórico carries personal data.
 
@@ -430,63 +427,10 @@ const PDFS: Record<string, Buffer> = {
   "PNG bytes": Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
 };
 
-test("parse_cra_pdf matches the Python reference", t => {
-  const cases: ParityCase[] = Object.entries(PDFS).map(([name, content]) => ({
-    name: `parse_cra_pdf ${name}`,
-    python: { call: "tests.support.transcript_probe:parse_cra_pdf", args: [content.toString("base64")] },
-    typescript: () => parseCraPdf(content),
-  }));
-  cases.push({
-    name: "parse_cra_pdf rejects text instead of bytes",
-    python: { call: "sigaa.parsers.transcript:parse_cra_pdf", args: ["%PDF-1.4"] },
-    typescript: () => parseCraPdf("%PDF-1.4" as unknown as Uint8Array),
-  });
-  assertParity(t, cases);
-});
-
-test("the synthetic PDF generator matches the Python test's", t => {
-  const lines = ["HISTORICO ACADEMICO", "CRA: 8.73"];
-  const reference = probePython([{ call: "tests.test_transcript_parser:_synthetic_text_pdf", args: [lines] }]);
-  if (reference === null) {
-    t.skip("SIGAA_REFERENCE_PYTHON is not configured");
-    return;
-  }
-  assert.deepStrictEqual(reference[0], { ok: { $bytes: syntheticTextPdf(lines).toString("base64") } });
-});
-
 test("PDF errors never echo private document content", () => {
   for (const content of [Buffer.from("PRIVATE-PDF-CONTENT"), Buffer.from("%PDF-1.7\nPRIVATE-MALFORMED-CONTENT")]) {
     assert.throws(() => parseCraPdf(content), (error: Error) =>
       !error.message.includes("PRIVATE") && error.name === "TranscriptParseError");
   }
   assert.equal(parseCraPdf(new Uint8Array(BASE)), "8.73");
-});
-
-// Inputs pypdf cannot read at all: there is no layout text to compare.
-const UNREADABLE = new Set([
-  "text shown before any Tf", "page without /Contents", "a zero horizontal scale between two shows",
-  "a Tf with a stray operand", "a malformed Tc operand that no show uses", "a font descriptor pointing at a missing font file",
-  "encrypted trailer", "encrypted trailer with an unsupported handler", "truncated in the middle", "truncated before %%EOF",
-  "malformed after the header", "header and random bytes", "header and random bytes ending in %%EOF", "header only",
-  "empty bytes", "not a PDF", "PNG bytes",
-]);
-
-test("layout text matches pypdf's layout mode", t => {
-  const readable = Object.entries(PDFS).filter(([name]) => !UNREADABLE.has(name));
-  const reference = probePython(readable.map(([, content]) => (
-    { call: "tests.support.transcript_probe:layout_text", args: [content.toString("base64")] })));
-  if (reference === null) {
-    t.skip("SIGAA_REFERENCE_PYTHON is not configured");
-    return;
-  }
-  const mismatches = readable.flatMap(([name, content], index) => {
-    const ours = outcomeOf(() => extractLayoutText(content));
-    try {
-      assert.deepStrictEqual(ours, reference[index]);
-      return [];
-    } catch (error) {
-      return [`${name}: ${(error as Error).message}`];
-    }
-  });
-  assert.deepStrictEqual(mismatches, [], `${mismatches.length}/${readable.length} layouts differ from pypdf`);
 });

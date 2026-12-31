@@ -20,7 +20,7 @@ import {
   type LiveContext,
 } from "../../apps/cli/src/sync-commands.js";
 import { FakeSigaa, fakeSettings, installPartialInstitution, partialClient, TempStore } from "../support/fake-sigaa.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 const REMOTE_ID = "900001";
 const REMOTE_CODE = "TEST0001";

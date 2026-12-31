@@ -22,7 +22,7 @@ import {
   publicProcessSearchToDict,
   publicProcessToDict,
 } from "../../packages/sigaa-client/src/sipac.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 const NUMBER = "23074.000001/2099-10";
 

@@ -17,7 +17,7 @@ import {
   parseMessage,
   parseMessageList,
 } from "../../packages/sigaa-client/src/parsers/messages.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 const INBOX = readFixture("caixa_postal_inbox.html");
 const MESSAGE = readFixture("caixa_postal_message.html");

@@ -5,10 +5,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2Sync } from "node:crypto";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { spawnSync } from "node:child_process";
-import { referencePython } from "../support/reference-python.js";
 
 import {
   BACKEND_ENV,
@@ -491,42 +487,4 @@ test("solveChallenge backend dispatch: auto, cpu, metal, cuda, fallback, timeout
     },
   });
   assert.deepEqual(seen, { maxAttempts: 50, timeoutSeconds: 60 });
-});
-
-test("cross-runtime parity with Python reference sigaa.altcha", (t) => {
-  const py = referencePython();
-  if (!py) {
-    t.skip("reference python virtualenv not present");
-    return;
-  }
-  const challengeJson = JSON.stringify(SIGAA_CHALLENGE);
-  const tsChallenge = parseChallenge(challengeJson);
-  const tsSolution = solve(tsChallenge);
-  const tsField = formFieldValue(tsChallenge, {
-    ...tsSolution,
-    timeMs: 128.84,
-  });
-
-  const pyCode = [
-    "import json, sys",
-    "from sigaa.altcha import parse_challenge, solve, form_field_value, Solution",
-    "c = parse_challenge(sys.argv[1])",
-    "s = solve(c)",
-    "f = form_field_value(c, Solution(s.counter, s.derived_key, 128.84))",
-    "print(json.dumps({'counter': s.counter, 'derived_key': s.derived_key, 'field': f}))",
-  ].join("; ");
-
-  const res = spawnSync(py, ["-c", pyCode, challengeJson], {
-    encoding: "utf8",
-    cwd: resolve("."),
-  });
-  assert.equal(res.status, 0, res.stderr);
-  const pyOut = JSON.parse(res.stdout) as {
-    counter: number;
-    derived_key: string;
-    field: string;
-  };
-  assert.equal(tsSolution.counter, pyOut.counter);
-  assert.equal(tsSolution.derivedKey, pyOut.derived_key);
-  assert.equal(tsField, pyOut.field);
 });
