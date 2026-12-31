@@ -1,6 +1,6 @@
 {
   "name": "sigaa-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Unofficial CLI and MCP server for SIGAA UFPB and public SIPAC process lookup",
   "license": "MIT",
   "repository": {
