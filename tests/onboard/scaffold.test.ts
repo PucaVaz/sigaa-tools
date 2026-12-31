@@ -13,7 +13,6 @@ import { pathToFileURL } from "node:url";
 
 import { CORE_CAPABILITIES_PATH, REGISTRY_PATH, scaffold } from "../../packages/sigaa-client/src/onboard/scaffold.js";
 import { pristineRegistry } from "../support/pristine-registry.js";
-import { referencePython } from "../support/reference-python.js";
 
 const PROVIDER_DIR = "packages/sigaa-client/src/institutions";
 const REGISTRY = pristineRegistry();
@@ -36,63 +35,6 @@ function checkoutRoot(t: { after: (fn: () => void) => void }): string {
   writeFileSync(join(root, CORE_CAPABILITIES_PATH), CORE_TABLE);
   return root;
 }
-
-const CASES: Array<[string, string]> = [
-  ["../bad", "https://example.edu"], ["example", "http://example.edu"], ["example", "https://example.edu/path"],
-  ["registry", "https://example.edu"], ["base", "https://example.edu"], ["auth_example", "https://example.edu"],
-  ["Example", "https://example.edu"], ["e", "https://example.edu"], ["e2", "https://example.edu"],
-  ["a".repeat(32), "https://example.edu"], ["a".repeat(33), "https://example.edu"], ["exa-mple", "https://example.edu"],
-  ["example", "https://example.edu:443"], ["example", "https://example.edu:8443"], ["example", "https://example.edu:abc"],
-  ["example", "https://example.edu:99999"], ["example", "https://example.edu:"], ["example", "https://user@example.edu"],
-  ["example", "https://user:pw@example.edu"], ["example", "https://example.edu/?q=1"], ["example", "https://example.edu/#top"],
-  ["example", "https://"], ["example", "https://example.edu/"], ["example", "HTTPS://Example.EDU"],
-  ["example", "https://[::1]"], ["example", "https://[not-an-ip]"], ["example", "https://[::1"], ["example", "example.edu"],
-  ["example", " https://example.edu"], ["example", "https://exa\tmple.edu"], ["example", "https://u[x]@example.edu"],
-  ["example", "https://[v1.x]"], ["example", "https://[1.2.3.4]"], ["example", "https://x[::1]"], ["example", "https://[::1]x"],
-];
-
-const PYTHON_SCAFFOLD = `
-import ast, json, sys, tempfile
-from pathlib import Path
-from sigaa.onboard.scaffold import scaffold
-outcomes = []
-for key, host in json.load(sys.stdin):
-    with tempfile.TemporaryDirectory() as root:
-        (Path(root) / "sigaa/institutions").mkdir(parents=True)
-        try:
-            target = scaffold(Path(root), key, host)
-            outcomes.append({"ok": ast.literal_eval(target.read_text().split("HOST = ", 1)[1].split("\\n", 1)[0])})
-        except Exception as exc:
-            outcomes.append({"error": f"{type(exc).__name__}: {exc}"})
-print(json.dumps(outcomes))
-`;
-
-function tsOutcome(key: string, host: string, t: { after: (fn: () => void) => void }): Record<string, string> {
-  const root = checkoutRoot(t);
-  try {
-    const target = scaffold(root, key, host);
-    // The HOST literal: Python writes repr(host), this port a JSON string.
-    return { ok: JSON.parse(readFileSync(target, "utf8").split("export const HOST = ", 2)[1].split(";\n", 1)[0]) };
-  } catch (error) {
-    return { error: `${(error as Error).name}: ${(error as Error).message}` };
-  }
-}
-
-test("init validates keys and hosts with the reference's rules and messages", t => {
-  const python = referencePython();
-  if (!python) {
-    t.skip("SIGAA_REFERENCE_PYTHON not configured");
-    return;
-  }
-  const run = spawnSync(python, ["-c", PYTHON_SCAFFOLD], {
-    input: JSON.stringify(CASES), encoding: "utf8", env: { PATH: "", PYTHONPATH: resolve(".") },
-  });
-  assert.equal(run.status, 0, run.stderr);
-  const reference = JSON.parse(run.stdout) as Array<Record<string, string>>;
-  const candidate = CASES.map(([key, host]) => tsOutcome(key, host, t));
-  CASES.forEach((pair, index) => assert.deepEqual(candidate[index], reference[index], JSON.stringify(pair)));
-  assert.ok(reference.some(outcome => "ok" in outcome) && reference.some(outcome => "error" in outcome));
-});
 
 test("init refuses keys that would not compile as a registry import, before writing anything", t => {
   // Python imports providers by module path, so any short module name works there.

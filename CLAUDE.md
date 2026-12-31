@@ -63,7 +63,7 @@ Personal data must never be committed or published:
 Before turning a live page into a fixture, cut it down to the parts the test
 needs and anonymize any personal data left in it.
 
-Generate test passwords at runtime (e.g. `secrets.token_urlsafe()`). Never
+Generate test passwords at runtime (e.g. `crypto.randomBytes(16).toString("base64url")`). Never
 hard-code a password literal, even a dummy one: a literal dummy password once
 set off GitGuardian secret scanning.
 

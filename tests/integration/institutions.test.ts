@@ -28,7 +28,7 @@ import { allInstitutions, DEFAULT, getInstitution } from "../../packages/sigaa-c
 import { UfcgNavigator, PROFILE as UFCG } from "../../packages/sigaa-client/src/institutions/ufcg.js";
 import { UfgNavigator, PROFILE as UFG } from "../../packages/sigaa-client/src/institutions/ufg.js";
 import { authenticatedPortal } from "../../packages/sigaa-client/src/parsers/authentication.js";
-import { assertParity, type ParityCase, readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 import { SHIPPED_PROVIDERS } from "../support/pristine-registry.js";
 import {
   formFields,
@@ -57,20 +57,6 @@ function cookie(): string {
   return `JSESSIONID=${hex(16)}; sigscookie=${hex(8)}`;
 }
 
-function snake(name: string): string {
-  return name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
-}
-
-/** The profile the way the Python probe encodes the dataclass. */
-function pythonView(profile: InstitutionProfile): Record<string, unknown> {
-  const view: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(profile)) {
-    if (name === "allowInsecureLoopback") continue;
-    view[snake(name)] = value instanceof Set ? [...value].sort() : value;
-  }
-  return JSON.parse(JSON.stringify(view));
-}
-
 async function withLogin(
   base: InstitutionProfile,
   makeNavigator: (profile: InstitutionProfile) => unknown,
@@ -89,106 +75,6 @@ async function withLogin(
     }
   });
 }
-
-test("profiles, the registry and the URL guard match the Python reference", t => {
-  const cases: ParityCase[] = [];
-  for (const institution of allInstitutions()) {
-    const { key } = institution.profile;
-    cases.push({
-      name: `profile ${key}`,
-      python: { call: "tests.support.institution_probe:profile_fields", args: [key] },
-      typescript: () => pythonView(institution.profile),
-    });
-    for (const capability of Object.values(Capability)) {
-      cases.push({
-        name: `require ${key} ${capability}`,
-        python: { call: "tests.support.institution_probe:require", args: [key, capability] },
-        typescript: () => institution.profile.require(capability),
-      });
-    }
-    const host = new URL(institution.profile.host).hostname;
-    for (const url of [
-      institution.profile.portalEntryUrl,
-      `https://${host}:443/sigaa/`,
-      `https://${host.toUpperCase()}/x`,
-      `http://${host}/`,
-      `https://${host}.evil.example/`,
-      `https://user@${host}/`,
-      `https://user:pw@${host}/`,
-      `https://${host}:8443/`,
-      "https://evil.example/",
-      "https://sig-arq.ufpb.br/arquivos/1/material.pdf",
-      "http://sig-arq.ufpb.br/",
-      "https://sig-arq.ufpb.br.evil.example/",
-      "https://user@sig-arq.ufpb.br/",
-      "https://sig-arq.ufpb.br:8443/",
-      "https://sso.ufg.br/cas/login?service=x",
-      "ftp://evil.example/",
-      "/relative/path",
-      "",
-    ]) {
-      cases.push({
-        name: `validate_url ${key} ${url}`,
-        python: { call: "tests.support.institution_probe:validate_url", args: [key, url] },
-        typescript: () => institution.profile.validateUrl(url),
-      });
-    }
-  }
-  for (const key of ["", "ufpb", "ufg", "ufcg", "unknown", "it's"]) {
-    cases.push({
-      name: `get ${key}`,
-      python: { call: "tests.support.institution_probe:registry_get", args: [key] },
-      typescript: () => getInstitution(key).profile.key,
-    });
-  }
-  assertParity(t, cases);
-});
-
-test("navigators judge logged-out pages and the portal like the Python reference", t => {
-  const pages = ["portal.html", "auth_redirect.html", "ufpb_logon.html", "ufcg/login.html", "ufcg/portal.html", "ufg/portal.html"];
-  const cases: ParityCase[] = [];
-  for (const { profile, navigator } of allInstitutions()) {
-    const urls = [
-      profile.portalEntryUrl, profile.logonUrl, `${profile.host}/sigaa/logar.do`, `${profile.host}/sigaa/expirada.jsp`,
-      `${profile.host}/publico/`, `${profile.host}/publico`, `${profile.host}/publicon/`, "",
-    ];
-    for (const name of [...pages, "<html><body></body></html>", `<p>${profile.authMarker}</p>`, "<a href='logon.jsf'>x</a>"]) {
-      const text = name.endsWith(".html") ? readFixture(name) : name;
-      for (const url of urls) {
-        cases.push(
-          {
-            name: `looks_logged_out ${profile.key} ${name} ${url}`,
-            python: { call: "tests.support.institution_probe:looks_logged_out", args: [profile.key, text, url] },
-            typescript: () => navigator.looksLoggedOut(text, url),
-          },
-          {
-            name: `portal_reached ${profile.key} ${name} ${url}`,
-            python: { call: "tests.support.institution_probe:portal_reached", args: [profile.key, text, url] },
-            typescript: () => navigator.portalReached(text, url),
-          },
-        );
-      }
-    }
-  }
-  assertParity(t, cases);
-});
-
-test("parse_cookie_header matches the Python reference", t => {
-  const headers = [
-    "a=1; b=2", "Cookie" + ": a=1; b=2", "  cookie:   a=1  ", "COOKIE:a=1", "", "   ", "not a cookie", "a=b\r\nX-Injected: 1",
-    "a=b\nc=d", "JSESSIONID=abc; sigscookie=xyz", 'a="quoted value"; b="\\"esc\\" \\012"', "a=1; Path=/; Secure; HttpOnly",
-    "Path=/; a=1", "a=1; secure", "a=1; max-age", "$Version=1; a=1", "a=1; $Path=/", "a=1; $Foo=bar", "a=1; a=2; b=3",
-    "a=1;b", "a=1; b", "a=[x]", "a=1 b=2", "a@b=1", "a,b=1", "a/b=1", "(=1", "a?b=1", "{x}=1", "<a>=1", "a=1;;b=2",
-    "a=Wed, 09 Jun 2021 10:18:14 GMT", "consent given; JSESSIONID=x", "theme=dark;\tJSESSIONID=x", "a=é", "é=1",
-    "a=1; expires=Wed, 09 Jun 2021 10:18:14 GMT", "a=1; samesite=Lax", "a=1; comment", "=1", "a==b", "a=b=c",
-    'a="x\\001"', "a=1; $Version", "a=Wednesday, 09-Jun-2021 10:18:14 GMT; b=2", "a=1; path=\"/x\\012\"",
-  ];
-  assertParity(t, headers.map(header => ({
-    name: `parse_cookie_header ${JSON.stringify(header)}`,
-    python: { call: "sigaa.institutions.auth_session:parse_cookie_header", args: [header] },
-    typescript: () => parseCookieHeader(header),
-  })));
-});
 
 test("the registry resolves the default first and refuses unknown keys", () => {
   assert.equal(getInstitution().profile.key, DEFAULT);

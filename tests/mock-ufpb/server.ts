@@ -14,7 +14,7 @@
  */
 import { createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 import { type Outcome, type RecordedRequest, type Reply, startServer } from "../support/loopback.js";
 import {
   matriculaCurriculumPage,

@@ -17,7 +17,7 @@ import {
   searchToDict,
 } from "../../packages/sigaa-client/src/services/classmates.js";
 import { ValueError } from "../../packages/sigaa-client/src/python.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 function turma(id_turma: string, name: string, code: string): Turma {
   return { id_turma, name, code, room: null, schedule_raw: null, semester: null, field: null, form_id: null };

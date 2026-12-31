@@ -25,7 +25,7 @@ import {
 import { PROFILE } from "../../packages/sigaa-client/src/institutions/ufpb.js";
 import { FileExistsError } from "../../packages/sigaa-client/src/python.js";
 import { parseHtml } from "../../packages/sigaa-client/src/html/soup.js";
-import { assertParity, type ParityCase, readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 const ATESTADO = readFixture("atestado_matricula.html");
 const PRIVATE_MODE = 0o600;
@@ -39,67 +39,6 @@ function inTempDir(fn: (dir: string) => void): void {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-
-function bytesView(document: { content: Buffer }): unknown {
-  return { ...document, content: { $bytes: document.content.toString("base64") } };
-}
-
-test("document validation, file names and content types match the Python reference", t => {
-  const responses: Array<[string, Buffer, string | null]> = [
-    [HISTORICO, Buffer.from("%PDF-1.7\nsynthetic fixture"), "application/pdf"],
-    [DECLARACAO_VINCULO, Buffer.from("%PDF-1.7\nsynthetic fixture"), "Application/PDF; name=x.pdf"],
-    [HISTORICO, Buffer.from("<html>login</html>"), "text/html;charset=ISO-8859-1"],
-    [HISTORICO, Buffer.from("not a PDF"), "application/pdf"],
-    [HISTORICO, Buffer.from("%PDF-1.7"), "text/html"],
-    [HISTORICO, Buffer.from("%PDF-1.7"), null],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO, "latin1"), "text/html;charset=ISO-8859-1"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO, "latin1"), "text/html"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO, "utf8"), 'text/html; charset="UTF-8"'],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO, "latin1"), "text/html; charset=utf-8"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO, "latin1"), "text/html; charset=x-unknown"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO.replace("<head>", "<HEAD lang=pt>"), "latin1"), "text/html;charset=ISO-8859-1"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO.replace("<head>", "<head><base href=\"/x/\">"), "latin1"), "text/html;charset=ISO-8859-1"],
-    [ATESTADO_MATRICULA, Buffer.from(ATESTADO.replace(/<\/?head>/g, ""), "latin1"), "text/html;charset=ISO-8859-1"],
-    [ATESTADO_MATRICULA, Buffer.from("<html><h3>Portal</h3></html>"), "text/html;charset=ISO-8859-1"],
-    [ATESTADO_MATRICULA, Buffer.alloc(0), "text/html"],
-    [ATESTADO_MATRICULA, Buffer.from("%PDF-1.7"), "application/pdf"],
-    ["boletim", Buffer.from("%PDF-1.7"), "application/pdf"],
-  ];
-  const names = [
-    "slides.pdf", "../../evil.bin", "..\\..\\evil.bin", "  aula 01.pdf  ", "a:b*c?d\"e<f>g|h.pdf", "...", "", " . ",
-    "con.txt", "LPT1", "com9.tar.gz", "COM10.txt", "nul", "Relatório.pdf", "Relatório.pdf", "x\u0000y\u001f.pdf",
-    `${"a".repeat(300)}.pdf`, "b".repeat(300), `${"c".repeat(230)}.${"d".repeat(30)}`, `${"é".repeat(250)}.pdf`,
-    "/etc/passwd", "dir/", ".hidden", "trailing.", " nbsp ",
-  ];
-  const contentTypes = [
-    "text/html;charset=ISO-8859-1", "TEXT/HTML; CHARSET=UTF-8", 'text/html; charset="utf-8"', "text/html; charset=",
-    "text/html; charset", "texthtml", "a/b/c", "", "application/pdf;name=\"a;b\";charset=latin1", "text/html; charset=é",
-    "charset=utf-8", " text/html ; charset = utf-8 ", 'text/html; charset="\\"x\\""', "text/html; charset=<utf-8>",
-  ];
-  const cases: ParityCase[] = [
-    ...responses.map(([kind, content, contentType], index) => ({
-      name: `validate_academic_document #${index} ${kind} ${contentType}`,
-      python: { call: "tests.support.documents_probe:validate", args: [kind, content.toString("base64"), contentType] },
-      typescript: () => bytesView(validateAcademicDocument(kind, content, contentType, { profile: PROFILE })),
-    })),
-    ...[HISTORICO, DECLARACAO_VINCULO, ATESTADO_MATRICULA, "boletim", "it's"].map(kind => ({
-      name: `document_spec ${kind}`,
-      python: { call: "sigaa.documents:document_spec", args: [kind] },
-      typescript: () => documentSpec(kind),
-    })),
-    ...names.map(name => ({
-      name: `sanitize_download_filename ${JSON.stringify(name)}`,
-      python: { call: "sigaa.documents:sanitize_download_filename", args: [name] },
-      typescript: () => sanitizeDownloadFilename(name),
-    })),
-    ...contentTypes.map(value => ({
-      name: `_parse_content_type ${JSON.stringify(value)}`,
-      python: { call: "sigaa.documents:_parse_content_type", args: [value] },
-      typescript: () => parseContentType(value),
-    })),
-  ];
-  assertParity(t, cases);
-});
 
 test("PDF documents are validated and HTTP 200 error pages refused", () => {
   for (const kind of [HISTORICO, DECLARACAO_VINCULO]) {

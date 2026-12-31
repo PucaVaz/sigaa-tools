@@ -34,17 +34,9 @@ jobs:
           version="$(node -p 'require("./package.json").version')"
           test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} does not match package.json version ${version}"; exit 1; }
 
-      - uses: astral-sh/setup-uv@v6
-      - name: Install locked Python comparison environment
-        run: uv sync --locked --python 3.13.12 --extra mcp --extra dev
-
       - run: npm ci
-
-      - name: Test against the Python reference
-        env:
-          SIGAA_REFERENCE_PYTHON: ${{ github.workspace }}/.venv/bin/python
-        run: npm test
-
+      - run: npm run typecheck
+      - run: npm test
       - run: npm run lint
       - run: npm run smoke:pack
 

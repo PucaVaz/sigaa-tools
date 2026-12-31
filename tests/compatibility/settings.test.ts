@@ -23,10 +23,7 @@ import {
   secretEnv,
 } from "../../packages/credentials/src/settings.js";
 import type { SessionBusProbe, PathInfo } from "../../packages/credentials/src/settings.js";
-import { probeSettings } from "../support/settings-probe.js";
-import type { KeyringEntries, SettingsOutcome, SettingsScenario } from "../support/settings-probe.js";
-import { TEST_USERNAME, UFPB_SERVICE, generatedSecret, lookupProfile, testContext } from "../support/credentials-fixtures.js";
-import type { TestContext } from "../support/credentials-fixtures.js";
+import { type KeyringEntries, TEST_USERNAME, UFPB_SERVICE, generatedSecret, lookupProfile, testContext } from "../support/credentials-fixtures.js";
 
 const KEYRING_WARNING = (what: string, type: string) =>
   `Cannot read ${what} from OS keyring (${type}); check session D-Bus and keyring availability`;
@@ -205,106 +202,4 @@ test("session bus discovery keeps explicit addresses, other platforms and foreig
   const foreign: Record<string, string | undefined> = { XDG_RUNTIME_DIR: "relative" };
   ensureSessionBus(foreign, "linux", probe({ relative: directory(), "relative/bus": socket(), [`/run/user/${UID}`]: directory(), [`/run/user/${UID}/bus`]: socket(UID + 1) }));
   assert.equal(foreign.DBUS_SESSION_BUS_ADDRESS, undefined);
-});
-
-// --- parity with sigaa.config through the probe ---
-
-function typescriptOutcome(scenario: SettingsScenario, context: TestContext): SettingsOutcome {
-  const kwargs = (scenario.kwargs ?? {}) as { institution?: string; username?: string; db_path?: string };
-  const run = (): unknown => {
-    switch (scenario.call) {
-      case "default_mode": return defaultMode(context.env);
-      case "default_sync_sessions": return defaultSyncSessions(context.env);
-      case "default_institution": return defaultInstitution(context);
-      case "default_username": return defaultUsername(context, kwargs.institution);
-      case "default_download_dir": return defaultDownloadDir(context);
-    }
-    const settings = new Settings(context, { institution: kwargs.institution, username: kwargs.username, dbPath: kwargs.db_path });
-    switch (scenario.call) {
-      case "Settings.fields":
-        return { institution: settings.institution, db_path: settings.dbPath, username: settings.username, sync_sessions: settings.syncSessions };
-      case "Settings.require_credentials": return settings.requireCredentials();
-      case "Settings.credentials_problem": return settings.credentialsProblem();
-      case "Settings.resolve_password": return settings.resolvePassword();
-    }
-    throw new Error(`no TypeScript counterpart for ${scenario.call}`);
-  };
-  try {
-    return { ok: run(), warnings: context.warnings };
-  } catch (error) {
-    // Python's ValueError has no TypeScript class of that name; the message carries the meaning.
-    const type = (error as Error).name === "MissingCredentialsError" ? "MissingCredentialsError" : "ValueError";
-    return { error: { type, message: (error as Error).message }, warnings: context.warnings };
-  }
-}
-
-function parityScenarios(): SettingsScenario[] {
-  const password = generatedSecret();
-  const other = generatedSecret();
-  const login: KeyringEntries = [[UFPB_SERVICE, KEYRING_ACTIVE_USERNAME, TEST_USERNAME], [UFPB_SERVICE, TEST_USERNAME, password]];
-  const activeUfcg: KeyringEntries = [[KEYRING_SETTINGS_SERVICE, KEYRING_ACTIVE_INSTITUTION, "ufcg"]];
-  const activeUfg: KeyringEntries = [[KEYRING_SETTINGS_SERVICE, KEYRING_ACTIVE_INSTITUTION, "ufg"], ["sigaa-ufg", KEYRING_ACTIVE_USERNAME, TEST_USERNAME]];
-  const scenario = (call: string, env: Record<string, string>, keyring: KeyringEntries | null, kwargs?: Record<string, unknown>): SettingsScenario =>
-    ({ call, env, keyring, ...(kwargs ? { kwargs } : {}) });
-  return [
-    ...["", "   ", "  HOSTED ", "local", "hosted-v2"].map(mode => scenario("default_mode", mode ? { SIGAA_MODE: mode } : {}, [])),
-    scenario("default_sync_sessions", {}, []),
-    ...["1", "7", "07", "0", "8", "", " 3", "+3", "abc"].map(raw => scenario("default_sync_sessions", { [SYNC_SESSIONS_ENV]: raw }, [])),
-    scenario("default_institution", { SIGAA_INSTITUTION: "ufg" }, activeUfcg),
-    scenario("default_institution", {}, activeUfcg),
-    scenario("default_institution", { SIGAA_INSTITUTION: "" }, activeUfcg),
-    scenario("default_institution", {}, []),
-    scenario("default_institution", {}, null),
-    scenario("default_institution", {}, [[KEYRING_SETTINGS_SERVICE, KEYRING_ACTIVE_INSTITUTION, "nope"]]),
-    scenario("default_institution", { SIGAA_INSTITUTION: "bogus" }, []),
-    scenario("default_username", { SIGAA_USER: "env.user" }, login),
-    scenario("default_username", {}, login),
-    scenario("default_username", {}, activeUfg),
-    scenario("default_username", {}, activeUfg, { institution: "ufpb" }),
-    scenario("default_username", {}, null),
-    scenario("default_download_dir", { SIGAA_DOWNLOAD_DIR: "~/dl" }, []),
-    scenario("default_download_dir", { SIGAA_DB: "/srv/x/y.db" }, []),
-    scenario("default_download_dir", { XDG_DATA_HOME: "/srv/data" }, activeUfcg),
-    scenario("default_download_dir", {}, []),
-    scenario("Settings.fields", {}, activeUfg),
-    scenario("Settings.fields", { SIGAA_INSTITUTION: "ufcg" }, login, { username: "explicit" }),
-    scenario("Settings.fields", {}, login, { institution: "ufg", db_path: "/srv/t.db" }),
-    scenario("Settings.fields", {}, [], { institution: "nope" }),
-    scenario("Settings.fields", { [SYNC_SESSIONS_ENV]: "9" }, []),
-    scenario("Settings.fields", {}, null),
-    scenario("Settings.require_credentials", {}, login),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME, SIGAA_PASS: password }, [[UFPB_SERVICE, KEYRING_ACTIVE_USERNAME, "someone.else"], [UFPB_SERVICE, "someone.else", other]]),
-    scenario("Settings.require_credentials", { SIGAA_PASS: other }, login),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME }, [[UFPB_SERVICE, TEST_USERNAME, password]]),
-    scenario("Settings.require_credentials", {}, []),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME }, []),
-    scenario("Settings.require_credentials", { SIGAA_USER: "o'brien" }, []),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME, SIGAA_PASS: password }, [], { institution: "ufg" }),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME, SIGAA_SESSION: password }, [], { institution: "ufg" }),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME, SIGAA_SESSION: password }, []),
-    scenario("Settings.require_credentials", { SIGAA_USER: TEST_USERNAME, SIGAA_PASS: password }, null),
-    scenario("Settings.credentials_problem", {}, login),
-    scenario("Settings.credentials_problem", { SIGAA_USER: TEST_USERNAME }, [[UFPB_SERVICE, "unrelated", password]]),
-    scenario("Settings.resolve_password", { SIGAA_PASS: password }, []),
-    scenario("Settings.resolve_password", {}, login, { username: "" }),
-  ];
-}
-
-test("config functions and Settings match sigaa.config for the same environment and keyring", t => {
-  withHome(home => {
-    const scenarios = parityScenarios();
-    const python = probeSettings(home, scenarios);
-    if (python === null) {
-      t.skip("no Python reference interpreter configured");
-      return;
-    }
-    const typescript = scenarios.map(scenario => typescriptOutcome(scenario, testContext(scenario.env, scenario.keyring, home)));
-    const differing = scenarios
-      .map((scenario, index) => ({ scenario, index }))
-      .filter(({ index }) => JSON.stringify(python[index]) !== JSON.stringify(typescript[index]));
-    for (const { scenario, index } of differing) {
-      assert.deepStrictEqual(typescript[index], python[index], `${scenario.call} ${JSON.stringify(scenario.env)} ${JSON.stringify(scenario.kwargs ?? {})}`);
-    }
-    assert.equal(differing.length, 0);
-  });
 });

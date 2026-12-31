@@ -6,8 +6,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { openStore } from "../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
-import { referencePython } from "../support/reference-python.js";
-import { listTools, runParity } from "../support/parity.js";
+import { listTools } from "../support/parity.js";
 import { HOSTED_HIDDEN_TOOLS, TOOL_ORDER } from "../../packages/mcp/src/live-tools.js";
 
 const SD = "369279";
@@ -45,38 +44,6 @@ function seededStore(dir: string): string {
   repo.close();
   return path;
 }
-
-test("store-backed CLI and MCP surfaces match the Python reference on a disposable store", async (t) => {
-  const python = referencePython();
-  if (!python) { t.skip("SIGAA_REFERENCE_PYTHON not configured"); return; }
-  const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-"));
-  try {
-    const store = seededStore(dir);
-    const before = readFileSync(store);
-    const { checked, mismatches } = await runParity({ python, store });
-    assert.deepEqual(mismatches, [], `${mismatches.length}/${checked} cases differ`);
-    assert.deepEqual(readFileSync(store), before, "the source store is never written");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
-
-test("an empty or missing store answers like the reference: created, empty and successful", async (t) => {
-  const python = referencePython();
-  if (!python) { t.skip("SIGAA_REFERENCE_PYTHON not configured"); return; }
-  const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-empty-"));
-  try {
-    const store = join(dir, "empty.db");
-    new SqliteRepository(openStore(store)).close();
-    const { mismatches } = await runParity({
-      python, store,
-      cliCases: ["classes", "grades", "deadlines", "news", "materials", "whatsnew", "ics"].flatMap(command => [
-        { name: command, steps: [{ args: [command], compareOutput: true }] },
-        { name: `${command} --json`, steps: [{ args: command === "ics" ? [command] : [command, "--json"], compareOutput: true }] },
-      ]),
-      mcpCases: [{ name: "empty", calls: [{ tool: "sigaa_list_classes", arguments: {} }, { tool: "sigaa_whats_new", arguments: {} }] }],
-    });
-    assert.deepEqual(mismatches, []);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
 
 test("CLI reads a store it creates, writes ics files and keeps unported commands explicit", () => {
   const dir = mkdtempSync(join(tmpdir(), "sigaa-surfaces-cli-"));

@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MissingCredentialsError, STAGE_AUTH } from "../../packages/core/src/domain/errors.js";
 import { KEYRING_ACTIVE_USERNAME, Settings } from "../../packages/credentials/src/settings.js";
-import type { KeyringEntries } from "../support/settings-probe.js";
-import { TEST_USERNAME, UFPB_SERVICE, generatedSecret, testContext } from "../support/credentials-fixtures.js";
+import { type KeyringEntries, TEST_USERNAME, UFPB_SERVICE, generatedSecret, testContext } from "../support/credentials-fixtures.js";
 
 // Mirrors tests/test_credentials.py: keyring first, environment as an optional
 // override. The sync/watch cases there need the live client and arrive with it.

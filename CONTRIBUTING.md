@@ -52,8 +52,6 @@ Requirements:
 - Node.js 24+
 - Git
 - A SIGAA account only if you need to test networked commands
-- Optional: [uv](https://docs.astral.sh/uv/) and Python 3.13, to run the
-  comparisons with the Python reference locally (CI always runs them)
 
 Clone the repository, install, build and link the commands:
 
@@ -101,13 +99,6 @@ npm run lint
 npm run typecheck
 ```
 
-To also compare every surface with the Python reference in `sigaa/`, as CI does:
-
-```bash
-uv sync --locked --python 3.13.12 --extra mcp --extra dev
-SIGAA_REFERENCE_PYTHON="$PWD/.venv/bin/python" npm test
-```
-
 If a change needs new SIGAA HTML, only commit a sanitized version under
 `tests/fixtures/`, with personal data removed.
 
@@ -123,10 +114,6 @@ The project is organized in layers:
 - `packages/mcp/`: MCP tools for agents; `apps/mcp-local/` starts the server.
 - `tests/`: offline tests with fixtures and a mock SIGAA.
 - `docs/`: user documentation.
-- `sigaa/`: the original Python implementation, kept as the reference the
-  TypeScript build is compared against. New features go in TypeScript; a
-  feature the reference lacks is listed under "TS-only features" in
-  `docs/migration/compatibility.md`.
 
 A typical feature change looks like this:
 
@@ -165,7 +152,7 @@ When reporting a bug, include:
 - The command or MCP tool you used.
 - The expected result.
 - The actual result.
-- Your Python version and operating system.
+- Your Node.js version and operating system.
 - A sanitized HTML or output snippet, if it helps.
 
 Do not include personal data or credentials.
@@ -207,8 +194,8 @@ trusted publishing (no token is stored in the repository):
 2. **Commit and push** the change to `main`.
 3. **Create a git tag** matching the version: `git tag v0.3.1 && git push origin v0.3.1`.
 4. **GitHub Actions** (`publish.yml`) checks that the tag matches `package.json`,
-   runs the tests (with the Python comparisons), lint and the pack smoke test, and
-   publishes to npm with provenance.
+   runs the tests, lint, typecheck, and the pack smoke test, and publishes to
+   npm with provenance.
 
 The trusted publisher is configured on npmjs.com, in the `sigaa-tools` package
 settings: repository `PucaVaz/sigaa-tools`, workflow `publish.yml`. The workflow

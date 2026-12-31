@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { FailKeyring } from "../../packages/credentials/src/keyring.js";
 import type { KeyringBackend } from "../../packages/credentials/src/keyring.js";
 import type { ConfigContext, CredentialProfile } from "../../packages/credentials/src/settings.js";
-import type { KeyringEntries } from "./settings-probe.js";
+export type KeyringEntries = readonly (readonly [service: string, account: string, secret: string])[];
 
 // Keyring service names and auth modes copied from sigaa/institutions/*.py.
 export const PROFILES: readonly CredentialProfile[] = [

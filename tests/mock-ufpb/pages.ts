@@ -6,7 +6,7 @@
  * them. Those pieces are added here from public class-level data only (menu
  * labels, component codes), never from a live capture.
  */
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 /** Turma Virtual menu labels (UFPB profile) and the JSF field each one posts. */
 export const TURMA_MENU: ReadonlyArray<readonly [label: string, field: string]> = [

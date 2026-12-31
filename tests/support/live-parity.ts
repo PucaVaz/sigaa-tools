@@ -7,17 +7,15 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 import { openStore } from "../../packages/storage-sqlite/src/store.js";
 import { SqliteRepository } from "../../packages/storage-sqlite/src/repository.js";
-import { readFixture } from "./parser-parity.js";
+import { readFixture } from "./fixtures.js";
 import { type LoopbackServer, type Reply, startServer } from "./loopback.js";
 
-// Runs the Python reference and the TypeScript build of the live CLI commands
-// and MCP tools against loopback mocks of SIGAA and SIPAC, each side in its own
-// sandbox (HOME, store, download directory), so their outputs, exit codes and
-// written files can be compared. Spawns are asynchronous: the mocks live in the
-// test process and must keep answering while a child runs.
+// Runs the TypeScript build of the live CLI commands and MCP tools against
+// loopback mocks of SIGAA and SIPAC, each in its own sandbox (HOME, store,
+// download directory). Spawns are asynchronous: the mocks live in the test
+// process and must keep answering while a child runs.
 
-export type Side = "python" | "typescript";
-export const SIDES: readonly Side[] = ["python", "typescript"];
+export type Side = "typescript";
 
 const CHILD_TIMEOUT_MS = 120_000;
 const SANDBOX_PLACEHOLDER = "<sandbox>";
@@ -85,10 +83,6 @@ export function liveEnv(side: Side, box: Sandbox, options: LiveEnvOptions = {}):
     env.SIGAA_USER = options.credentials.username;
     if (options.credentials.password !== undefined) env.SIGAA_PASS = options.credentials.password;
   }
-  if (side === "python") {
-    env.PYTHONPATH = [resolve("tests/support/python-mock-shim"), resolve(".")].join(":");
-    env.PYTHONIOENCODING = "utf-8";
-  }
   return env;
 }
 
@@ -97,8 +91,7 @@ export interface SurfaceOptions {
   surface?: "reference" | "full";
 }
 
-function command(side: Side, python: string, module: "cli" | "mcp", options: SurfaceOptions = {}): [string, string[]] {
-  if (side === "python") return [python, ["-m", module === "cli" ? "sigaa.cli" : "sigaa.mcp_server"]];
+function command(_side: Side, _python: string, module: "cli" | "mcp", options: SurfaceOptions = {}): [string, string[]] {
   const entry = module === "cli" ? "dist/apps/cli/src/main.js" : "dist/apps/mcp-local/src/main.js";
   const surface = options.surface === "full" ? [] : ["--import", resolve("dist/tests/support/reference-surface.js")];
   return [process.execPath, [
