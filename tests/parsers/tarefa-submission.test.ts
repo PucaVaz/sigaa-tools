@@ -17,7 +17,7 @@ import {
   STATUS_UNKNOWN,
   SubmissionFormError,
 } from "../../packages/sigaa-client/src/parsers/tarefa-submission.js";
-import { readFixture } from "../support/parser-parity.js";
+import { readFixture } from "../support/fixtures.js";
 
 const UPLOAD_FORM = readFixture("tarefa_envio.html");
 const ACTION = "/sigaa/ava/TarefaTurma/enviarTarefa.jsf";
